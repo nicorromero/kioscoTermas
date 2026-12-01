@@ -16,7 +16,8 @@
 
 ## 4. Atajos de Teclado
 - `F2`: Enfocar buscador/lector (sin disparar atajos de cantidad al tipear).
-- `+` / `-`: Ajustar cantidad del ítem activo/último agregado (fuera de inputs de texto).
+- `1`–`9`: Seleccionar una de las primeras nueve líneas visibles del carrito (fuera de inputs de texto).
+- `+` / `-`: Ajustar cantidad del ítem seleccionado; si no hay selección, usar el último agregado (fuera de inputs de texto).
 - `F8`: Abrir cobro del carrito activo.
 - `F9`: Cobro rápido en efectivo.
 - `Esc`: Cerrar panel/modal de cobro preservando el borrador.

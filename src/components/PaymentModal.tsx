@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
   X,
   QrCode,
@@ -10,9 +10,22 @@ import {
   AlertCircle,
   ArrowRight,
 } from "lucide-react";
-import type { PaymentMethod, InvoiceType, FiscalCustomer } from "../types/pos";
+import type {
+  BuzzerState,
+  FiscalCustomer,
+  InvoiceType,
+  PaymentMethod,
+  QrAccountConfig,
+  Sale,
+} from "../types/pos";
 import { formatCurrency } from "../utils/format";
 import { formatCuit, isValidCuit, cleanCuit } from "../utils/cuit";
+import { getCashPaymentSuggestions } from "../utils/cashPayment";
+import {
+  getBuzzerAvailability,
+  normalizeBuzzerNumber,
+} from "../utils/dispatchUtils";
+import { BuzzerSelector } from "./BuzzerSelector";
 
 interface PaymentModalProps {
   isOpen: boolean;
@@ -20,13 +33,19 @@ interface PaymentModalProps {
   cartTotal: number;
   cartDiscount: number;
   itemCount: number;
+  requiresBuzzer: boolean;
+  activeBuzzers: BuzzerState[];
+  activeSales: Sale[];
+  qrAccounts: QrAccountConfig[];
+  initialMethod?: PaymentMethod;
+  initialQrAccountId?: string;
   onSubmitSale: (
     method: PaymentMethod,
     notes?: string,
     cashReceived?: number,
     invoiceType?: InvoiceType,
     customer?: FiscalCustomer,
-    qrAccountId?: "QR_1" | "QR_2",
+    qrAccountId?: string,
     buzzerNumber?: string,
   ) => Promise<void>;
 }
@@ -37,10 +56,16 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   cartTotal,
   cartDiscount,
   itemCount,
+  requiresBuzzer,
+  activeBuzzers,
+  activeSales,
+  qrAccounts,
+  initialMethod,
+  initialQrAccountId,
   onSubmitSale,
 }) => {
   const [selectedMethod, setSelectedMethod] = useState<PaymentMethod>("QR");
-  const [qrAccountId, setQrAccountId] = useState<"QR_1" | "QR_2">("QR_1");
+  const [qrAccountId, setQrAccountId] = useState("");
   const [buzzerNumber, setBuzzerNumber] = useState("");
   const [invoiceType, setInvoiceType] = useState<InvoiceType>("FACTURA_B");
   const [cuitInput, setCuitInput] = useState("");
@@ -49,7 +74,64 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   const [cashReceivedInput, setCashReceivedInput] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const buzzerAvailability = useMemo(
+    () => getBuzzerAvailability(activeBuzzers, activeSales),
+    [activeBuzzers, activeSales],
+  );
+  const enabledQrAccounts = useMemo(
+    () => qrAccounts.filter((account) => account.enabled),
+    [qrAccounts],
+  );
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (initialMethod) {
+      setSelectedMethod(initialMethod);
+    }
+    if (initialQrAccountId) {
+      setQrAccountId(initialQrAccountId);
+    }
+    if (requiresBuzzer) {
+      setBuzzerNumber((current) => {
+        const normalized = normalizeBuzzerNumber(current);
+        if (normalized && !buzzerAvailability.occupiedNumbers.has(normalized)) {
+          return normalized;
+        }
+        return "";
+      });
+    } else {
+      setBuzzerNumber("");
+    }
+  }, [
+    isOpen,
+    requiresBuzzer,
+    buzzerAvailability,
+    initialMethod,
+    initialQrAccountId,
+  ]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const selectedAccountIsEnabled = enabledQrAccounts.some(
+      (account) => account.id === qrAccountId,
+    );
+    if (!selectedAccountIsEnabled) {
+      setQrAccountId(
+        enabledQrAccounts.find((account) => account.id === initialQrAccountId)?.id ??
+          enabledQrAccounts[0]?.id ??
+          "",
+      );
+    }
+  }, [enabledQrAccounts, initialQrAccountId, isOpen, qrAccountId]);
+
   if (!isOpen) return null;
+
+  const normalizedBuzzer = normalizeBuzzerNumber(buzzerNumber);
+  const hasValidBuzzer =
+    !requiresBuzzer ||
+    buzzerNumber.trim() === "" ||
+    (Boolean(normalizedBuzzer) &&
+      !buzzerAvailability.occupiedNumbers.has(normalizedBuzzer!));
 
   const finalTotal = Math.max(0, cartTotal - cartDiscount);
   const cashNum = parseFloat(cashReceivedInput) || 0;
@@ -62,14 +144,11 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   const canConfirmFacturaA =
     invoiceType !== "FACTURA_A" ||
     (cuitValid && businessName.trim().length >= 3);
+  const canConfirmQr =
+    selectedMethod !== "QR" ||
+    enabledQrAccounts.some((account) => account.id === qrAccountId);
 
-  // Montos sugeridos de billetes
-  const quickBills = [
-    finalTotal,
-    Math.ceil(finalTotal / 5000) * 5000,
-    Math.ceil(finalTotal / 10000) * 10000,
-    Math.ceil(finalTotal / 20000) * 20000,
-  ].filter((v, i, a) => v >= finalTotal && a.indexOf(v) === i);
+  const quickBills = getCashPaymentSuggestions(finalTotal);
 
   const handleCuitChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const formatted = formatCuit(e.target.value);
@@ -77,7 +156,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   };
 
   const handleConfirm = async () => {
-    if (!canConfirmFacturaA) return;
+    if (!canConfirmFacturaA || !hasValidBuzzer || !canConfirmQr) return;
 
     try {
       setIsSubmitting(true);
@@ -102,7 +181,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
         invoiceType,
         customer,
         selectedMethod === "QR" ? qrAccountId : undefined,
-        buzzerNumber.trim() || undefined,
+        requiresBuzzer ? normalizedBuzzer : undefined,
       );
       onClose();
     } finally {
@@ -110,8 +189,23 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     }
   };
 
+  const handleModalKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      onClose();
+      return;
+    }
+    if (e.key === "Enter") {
+      e.stopPropagation();
+    }
+  };
+
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 select-none animate-in fade-in duration-150">
+    <div
+      className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 select-none animate-in fade-in duration-150"
+      onKeyDown={handleModalKeyDown}
+    >
       <div className="w-full max-w-lg bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden flex flex-col">
         {/* ── Cabecera ── */}
         <div className="p-4 bg-slate-850 border-b border-slate-800 flex items-center justify-between">
@@ -140,7 +234,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
           <span className="text-sm font-semibold uppercase tracking-wider text-slate-400">
             Total a Cobrar
           </span>
-          <span className="text-3xl font-black font-mono text-emerald-400">
+          <span className="text-3xl font-black font-mono text-blue-400">
             {formatCurrency(finalTotal)}
           </span>
         </div>
@@ -183,8 +277,8 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                     type="button"
                     onClick={() => setSelectedMethod(m.id as PaymentMethod)}
                     className={`flex flex-col items-center justify-center p-3 rounded-xl border text-center transition-all ${
-                      isSelected
-                        ? "bg-slate-800 border-emerald-500 ring-2 ring-emerald-500/30 shadow-md"
+                        isSelected
+                          ? "bg-blue-950 border-blue-500 ring-2 ring-blue-500/40 shadow-md"
                         : `bg-slate-900 border-slate-800 ${m.border} hover:bg-slate-850`
                     }`}
                   >
@@ -196,39 +290,44 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                 );
               })}
             </div>
-            {selectedMethod === "QR" && (
+            {selectedMethod === "QR" && enabledQrAccounts.length > 1 && (
               <div className="grid grid-cols-2 gap-2 mt-2">
-                {([
-                  ["QR_1", "QR 1 - Caja Principal"],
-                  ["QR_2", "QR 2 - Barra / Auxiliar"],
-                ] as const).map(([id, label]) => (
+                {enabledQrAccounts.map((account) => (
                   <button
-                    key={id}
+                    key={account.id}
                     type="button"
-                    onClick={() => setQrAccountId(id)}
+                    onClick={() => setQrAccountId(account.id)}
                     className={`px-3 py-2 rounded-lg border text-xs font-bold ${
-                      qrAccountId === id
-                        ? "border-purple-400 bg-purple-950/50 text-purple-200"
+                      qrAccountId === account.id
+                        ? "border-blue-400 bg-blue-950/50 text-blue-200"
                         : "border-slate-800 bg-slate-950 text-slate-400"
                     }`}
                   >
-                    {label}
+                    {account.label}
                   </button>
                 ))}
               </div>
             )}
-            <div className="mt-2 flex items-center gap-2">
-              <label className="text-[11px] text-slate-400">Llamador manual (01-50):</label>
-              <input
-                value={buzzerNumber}
-                onChange={(event) =>
-                  setBuzzerNumber(event.target.value.replace(/\D/g, "").slice(0, 2))
-                }
-                inputMode="numeric"
-                className="w-16 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-center font-mono text-sm text-amber-300"
-                placeholder="Auto"
-              />
-            </div>
+            {selectedMethod === "QR" && enabledQrAccounts.length === 1 && (
+              <p className="mt-2 text-[11px] text-slate-300">
+                Cuenta QR: <strong>{enabledQrAccounts[0].label}</strong>
+              </p>
+            )}
+            {selectedMethod === "QR" && enabledQrAccounts.length === 0 && (
+              <p role="alert" className="mt-2 text-[11px] text-rose-300">
+                No hay cuentas QR habilitadas. Elegí otro medio o configurá una cuenta QR.
+              </p>
+            )}
+            {requiresBuzzer && (
+              <div className="mt-3">
+                <BuzzerSelector
+                  slots={buzzerAvailability.slots}
+                  selectedBuzzer={normalizedBuzzer ?? ""}
+                  onSelect={setBuzzerNumber}
+                  nextAvailable={buzzerAvailability.nextAvailable}
+                />
+              </div>
+            )}
           </div>
 
           {/* ── Tipo de Comprobante Fiscal: Factura B vs Factura A ── */}
@@ -245,13 +344,13 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                 onClick={() => setInvoiceType("FACTURA_B")}
                 className={`p-2.5 rounded-xl border flex items-center gap-2.5 transition-all text-left ${
                   invoiceType === "FACTURA_B"
-                    ? "bg-emerald-950/40 border-emerald-500/80 ring-2 ring-emerald-500/30"
+                    ? "bg-blue-950/40 border-blue-500/80 ring-2 ring-blue-500/30"
                     : "bg-slate-950/60 border-slate-800 hover:bg-slate-850"
                 }`}
               >
                 <FileText
                   className={`w-4 h-4 ${
-                    invoiceType === "FACTURA_B" ? "text-emerald-400" : "text-slate-400"
+                    invoiceType === "FACTURA_B" ? "text-blue-400" : "text-slate-400"
                   }`}
                 />
                 <div>
@@ -363,25 +462,25 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                   </span>
                   <input
                     type="number"
-                    step="500"
+                    step="100"
                     autoFocus
                     value={cashReceivedInput}
                     onChange={(e) => setCashReceivedInput(e.target.value)}
                     placeholder={finalTotal.toString()}
-                    className="w-full pl-8 pr-3 py-2 bg-slate-900 border border-slate-700 rounded-lg text-lg font-mono font-bold text-white focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+                    className="w-full pl-8 pr-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-lg font-mono font-bold text-white focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/50"
                   />
                 </div>
               </div>
 
               {/* Billetes sugeridos rápidos */}
               <div className="flex flex-wrap gap-1.5 items-center">
-                <span className="text-[11px] text-slate-400 mr-1">Billetes:</span>
+                <span className="text-[11px] text-slate-400 mr-1">Recibido:</span>
                 {quickBills.map((b) => (
                   <button
                     key={b}
                     type="button"
                     onClick={() => setCashReceivedInput(b.toString())}
-                    className="px-2.5 py-1 rounded bg-slate-850 border border-slate-700 hover:border-emerald-500 hover:bg-slate-800 text-xs font-mono text-emerald-400 transition-colors"
+                    className="px-2.5 py-1 rounded bg-slate-850 border border-slate-700 hover:border-blue-500 hover:bg-slate-800 text-xs font-mono text-blue-400 transition-colors"
                   >
                     {formatCurrency(b)}
                   </button>
@@ -393,7 +492,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                 <div
                   className={`p-2.5 rounded-lg border flex items-center justify-between font-mono ${
                     coversTotal
-                      ? "bg-emerald-950/40 border-emerald-800/80 text-emerald-300"
+                      ? "bg-blue-950/40 border-blue-800/80 text-blue-300"
                       : "bg-rose-950/40 border-rose-800/80 text-rose-300"
                   }`}
                 >
@@ -440,7 +539,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Ej: Mesa 4, Lleva a reposera, etc."
-              className="w-full px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white placeholder-slate-600 focus:outline-none focus:border-emerald-500"
+              className="w-full px-3 py-1.5 bg-slate-950 border border-slate-600 rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/50"
             />
           </div>
         </div>
@@ -460,10 +559,12 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
             disabled={
               isSubmitting ||
               (selectedMethod === "EFECTIVO" && cashNum > 0 && !coversTotal) ||
-              !canConfirmFacturaA
+              !canConfirmFacturaA ||
+              !hasValidBuzzer ||
+              !canConfirmQr
             }
             onClick={handleConfirm}
-            className="px-5 py-2.5 rounded-lg text-xs font-bold text-slate-950 bg-emerald-400 hover:bg-emerald-300 active:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed shadow-lg shadow-emerald-950 flex items-center gap-2 transition-all"
+            className="min-h-11 px-5 py-2.5 rounded-lg text-xs font-bold text-white bg-blue-600 hover:bg-blue-500 active:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed shadow-lg shadow-blue-950 flex items-center gap-2 transition-all"
           >
             <span>Confirmar e Iniciar Cobro</span>
             <ArrowRight className="w-4 h-4 stroke-[2.5]" />

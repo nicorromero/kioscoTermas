@@ -102,6 +102,10 @@ async function runProductTests() {
   await usePosStore.getState().hydrate(BIZ, BRANCH);
   const initialProductsCount = usePosStore.getState().products.length;
   console.log(`- Catálogo hidratado con ${initialProductsCount} productos iniciales.`);
+  await usePosStore.getState().openShift({
+    cashierName: "Cajero Productos",
+    openingCash: 5000,
+  });
 
   // 1. Alta de un nuevo producto con modificadores y persistencia en IndexedDB
   console.log("\n1. Probando Alta de nuevo producto con modificadores y persistencia en Dexie...");

@@ -425,8 +425,23 @@ export const ProductDrawer: React.FC<ProductDrawerProps> = ({
 
   if (!isOpen) return null;
 
+  const handleDrawerKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      onClose();
+      return;
+    }
+    if (e.key === "Enter") {
+      e.stopPropagation();
+    }
+  };
+
   return (
-    <div className="absolute inset-0 z-30 flex bg-slate-950/70 backdrop-blur-xs transition-opacity animate-fade-in">
+    <div
+      className="absolute inset-0 z-30 flex bg-slate-950/70 backdrop-blur-xs transition-opacity animate-fade-in"
+      onKeyDown={handleDrawerKeyDown}
+    >
       {/* Panel Slide-over */}
       <div
         className="w-full max-w-lg bg-slate-900 border-r border-slate-800 h-full flex flex-col shadow-2xl overflow-hidden font-sans animate-slide-in-left"

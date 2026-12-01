@@ -8,10 +8,11 @@ import {
   CreditCard,
   Edit2,
   Percent,
-  CheckCircle,
+  BellRing,
 } from "lucide-react";
 import type { CartItem, Product, SelectedModifier } from "../types/pos";
 import { formatCurrency } from "../utils/format";
+import { saleRequiresBuzzer } from "../utils/dispatchUtils";
 import { ModifierBar } from "./ModifierBar";
 
 const QUICK_DISCOUNT_PERCENTAGES = [5, 10, 15, 20];
@@ -54,11 +55,10 @@ export const CartColumn: React.FC<CartColumnProps> = ({
   const [showDiscountInput, setShowDiscountInput] = useState(false);
   const [discountVal, setDiscountVal] = useState("0");
   const [modifierEditorLineKey, setModifierEditorLineKey] = useState<string | null>(null);
-  const [editingQtyLineKey, setEditingQtyLineKey] = useState<string | null>(null);
-  const [qtyInputValue, setQtyInputValue] = useState("");
 
   const totalUnits = cart.reduce((sum, i) => sum + i.qty, 0);
   const finalTotal = Math.max(0, cartTotal - cartDiscount);
+  const needsBuzzer = saleRequiresBuzzer(cart, productsMap);
   const appliedDiscountPercent =
     cartTotal > 0 ? Number(((cartDiscount / cartTotal) * 100).toFixed(2)) : 0;
 
@@ -66,20 +66,6 @@ export const CartColumn: React.FC<CartColumnProps> = ({
     onSetDiscount(Math.round((cartTotal * percent) / 100));
     setDiscountVal(percent.toString());
     setShowDiscountInput(false);
-  };
-
-  const startQtyEdit = (lineKey: string, qty: number) => {
-    setEditingQtyLineKey(lineKey);
-    setQtyInputValue(String(qty));
-  };
-
-  const saveQtyEdit = (lineKey: string, currentQty: number) => {
-    const newQty = Number(qtyInputValue);
-    if (!Number.isSafeInteger(newQty) || newQty < 1) return;
-
-    const delta = newQty - currentQty;
-    if (delta !== 0) onUpdateQty(lineKey, delta);
-    setEditingQtyLineKey(null);
   };
 
   const selectLine = (lineKey: string) => {
@@ -93,7 +79,7 @@ export const CartColumn: React.FC<CartColumnProps> = ({
       {/* ── Cabecera del Carrito ── */}
       <div className="p-3 bg-slate-900 border-b border-slate-800 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-2">
-          <ShoppingCart className="w-4 h-4 text-emerald-400" />
+          <ShoppingCart className="w-4 h-4 text-blue-400" />
           <h2 className="font-bold text-sm text-white">Carrito Activo</h2>
           <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-blue-950 text-blue-400 border border-blue-800">
             BORRADOR
@@ -127,7 +113,7 @@ export const CartColumn: React.FC<CartColumnProps> = ({
             </p>
           </div>
         ) : (
-          cart.map((item) => {
+          cart.map((item, index) => {
             const isSelected = item.lineKey === selectedLineKey;
             const originalProduct = productsMap.get(item.productId);
             const hasModifiers = Boolean(originalProduct?.modifiers?.length);
@@ -138,11 +124,6 @@ export const CartColumn: React.FC<CartColumnProps> = ({
                 role="button"
                 tabIndex={0}
                 onClick={() => selectLine(item.lineKey)}
-                onDoubleClick={(event) => {
-                  event.preventDefault();
-                  selectLine(item.lineKey);
-                  startQtyEdit(item.lineKey, item.qty);
-                }}
                 onKeyDown={(event) => {
                   if (
                     event.target === event.currentTarget &&
@@ -152,10 +133,12 @@ export const CartColumn: React.FC<CartColumnProps> = ({
                     selectLine(item.lineKey);
                   }
                 }}
-                aria-label={`${item.name}, cantidad ${item.qty}, subtotal ${formatCurrency(item.subtotal)}. Doble clic en la tarjeta para editar la cantidad; Enter para confirmar.`}
+                aria-label={`${item.name}, cantidad ${item.qty}, subtotal ${formatCurrency(item.subtotal)}.${
+                  index < 9 ? ` Presioná ${index + 1} para seleccionarlo.` : ""
+                }`}
                 className={`p-2.5 rounded-lg border cursor-pointer transition-all ${
                   isSelected
-                    ? "bg-slate-850 border-emerald-400 ring-1 ring-emerald-500/60 shadow-sm shadow-emerald-950/40"
+                    ? "bg-blue-950 border-blue-500 ring-1 ring-blue-400/70 shadow-sm shadow-blue-950/40"
                     : "bg-slate-900 border-slate-800 hover:border-slate-700"
                 }`}
               >
@@ -166,8 +149,16 @@ export const CartColumn: React.FC<CartColumnProps> = ({
                       <p className="font-semibold text-xs text-white truncate">
                         {item.name}
                       </p>
+                      {index < 9 && (
+                        <kbd
+                          className="shrink-0 rounded border border-slate-700 bg-slate-800 px-1 text-[9px] font-mono text-slate-400"
+                          aria-hidden="true"
+                        >
+                          {index + 1}
+                        </kbd>
+                      )}
                       {isSelected && (
-                        <span className="text-[9px] font-mono px-1 py-0.2 rounded bg-emerald-950 text-emerald-400 border border-emerald-800 shrink-0">
+                        <span className="text-[9px] font-mono px-1 py-0.2 rounded bg-blue-950 text-blue-300 border border-blue-800 shrink-0">
                           Seleccionado
                         </span>
                       )}
@@ -177,7 +168,7 @@ export const CartColumn: React.FC<CartColumnProps> = ({
                     </p>
                   </div>
 
-                  <span className="font-mono font-bold text-xs text-emerald-400 shrink-0">
+                  <span className="font-mono font-bold text-xs text-slate-100 shrink-0">
                     {formatCurrency(item.subtotal)}
                   </span>
                 </div>
@@ -195,7 +186,7 @@ export const CartColumn: React.FC<CartColumnProps> = ({
                       >
                         {mod.name}{" "}
                         {mod.priceDelta > 0 && (
-                          <span className="text-emerald-400 font-mono">
+                          <span className="text-blue-400 font-mono">
                             (+{formatCurrency(mod.priceDelta)})
                           </span>
                         )}
@@ -210,7 +201,6 @@ export const CartColumn: React.FC<CartColumnProps> = ({
                             current === item.lineKey ? null : item.lineKey,
                           );
                         }}
-                        onDoubleClick={(event) => event.stopPropagation()}
                         className="p-1 text-slate-400 hover:text-white hover:bg-slate-800 rounded transition-colors text-[10px] flex items-center gap-1"
                         aria-expanded={modifierEditorLineKey === item.lineKey}
                         title="Modificar extras"
@@ -229,55 +219,21 @@ export const CartColumn: React.FC<CartColumnProps> = ({
                   <button
                     type="button"
                     onClick={() => onUpdateQty(item.lineKey, 1)}
-                    onDoubleClick={(event) => event.stopPropagation()}
-                    className="h-11 w-full rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white flex items-center justify-center transition-colors"
+                    className="h-11 w-full rounded-lg bg-blue-600 hover:bg-blue-500 text-white flex items-center justify-center transition-colors"
                     aria-label="Sumar una unidad"
                     title="Sumar una unidad"
                   >
                     <Plus className="w-5 h-5" />
                   </button>
-                  {editingQtyLineKey === item.lineKey ? (
-                    <input
-                      autoFocus
-                      type="number"
-                      min="1"
-                      max={Number.MAX_SAFE_INTEGER}
-                      step="1"
-                      required
-                      value={qtyInputValue}
-                      onChange={(event) => setQtyInputValue(event.target.value)}
-                      onClick={(event) => event.stopPropagation()}
-                      onDoubleClick={(event) => event.stopPropagation()}
-                      onFocus={(event) => event.currentTarget.select()}
-                      onKeyDown={(event) => {
-                        event.stopPropagation();
-                        if (event.key === "Enter") {
-                          event.preventDefault();
-                          if (event.currentTarget.reportValidity()) {
-                            saveQtyEdit(item.lineKey, item.qty);
-                          }
-                        } else if (event.key === "Escape") {
-                          event.preventDefault();
-                          setEditingQtyLineKey(null);
-                        }
-                      }}
-                      className="h-11 w-16 rounded-lg border border-emerald-500 bg-slate-950 px-1 text-center text-sm font-mono font-bold text-white focus:outline-none"
-                      aria-label={`Editar cantidad de ${item.name}; Enter para guardar, Escape para cancelar`}
-                      title="Enter para confirmar, Escape para cancelar"
-                    />
-                  ) : (
-                    <span
-                      className="flex h-11 min-w-10 items-center justify-center rounded-lg border border-slate-700 bg-slate-800 px-2 font-mono text-sm font-bold text-white"
-                      aria-label={`Cantidad actual: ${item.qty}`}
-                      title="Doble clic en la tarjeta para editar cantidad"
-                    >
-                      {item.qty}
-                    </span>
-                  )}
+                  <span
+                    className="flex h-11 min-w-10 items-center justify-center rounded-lg border border-slate-700 bg-slate-800 px-2 font-mono text-sm font-bold text-white"
+                    aria-label={`Cantidad actual: ${item.qty}`}
+                  >
+                    {item.qty}
+                  </span>
                   <button
                     type="button"
                     onClick={() => onUpdateQty(item.lineKey, -1)}
-                    onDoubleClick={(event) => event.stopPropagation()}
                     className="h-11 w-full rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 flex items-center justify-center transition-colors"
                     aria-label="Restar una unidad"
                     title="Restar una unidad"
@@ -287,7 +243,6 @@ export const CartColumn: React.FC<CartColumnProps> = ({
                   <button
                     type="button"
                     onClick={() => onRemoveItem(item.lineKey)}
-                    onDoubleClick={(event) => event.stopPropagation()}
                     className="h-11 w-full rounded-lg bg-rose-950/70 hover:bg-rose-900 text-rose-300 flex items-center justify-center transition-colors"
                     aria-label="Eliminar ítem"
                     title="Eliminar ítem"
@@ -299,7 +254,6 @@ export const CartColumn: React.FC<CartColumnProps> = ({
                 {modifierEditorLineKey === item.lineKey && hasModifiers && originalProduct && (
                   <div
                     onClick={(event) => event.stopPropagation()}
-                    onDoubleClick={(event) => event.stopPropagation()}
                   >
                     <ModifierBar
                       product={originalProduct}
@@ -415,10 +369,20 @@ export const CartColumn: React.FC<CartColumnProps> = ({
           <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
             Total a Pagar
           </span>
-          <span className="text-xl lg:text-2xl font-black font-mono text-emerald-400">
+          <span className="text-xl lg:text-2xl font-black font-mono text-blue-400">
             {formatCurrency(finalTotal)}
           </span>
         </div>
+
+        {needsBuzzer && (
+          <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-amber-950/30 border border-amber-500/40 text-amber-200 text-[11px]">
+            <span className="flex items-center gap-1.5 font-semibold">
+              <BellRing className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              Con preparación
+            </span>
+            <span className="font-mono text-amber-300">Llamador 1–20 (opcional)</span>
+          </div>
+        )}
 
         {/* ── Botones de Acción de Cobro ── */}
         <div className="grid grid-cols-2 gap-2 pt-1">
@@ -426,7 +390,7 @@ export const CartColumn: React.FC<CartColumnProps> = ({
             type="button"
             disabled={cart.length === 0}
             onClick={onQuickCash}
-            className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg text-xs font-bold bg-amber-500 hover:bg-amber-400 active:bg-amber-600 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 shadow-md shadow-amber-950/40 transition-all"
+            className="flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-3 py-2.5 text-xs font-bold bg-blue-600 hover:bg-blue-500 active:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed text-white shadow-md shadow-blue-950/40 transition-all"
             title="Cobro rápido en efectivo (F9)"
           >
             <Banknote className="w-4 h-4 stroke-[2.5]" />
@@ -437,7 +401,7 @@ export const CartColumn: React.FC<CartColumnProps> = ({
             type="button"
             disabled={cart.length === 0}
             onClick={onOpenCheckout}
-            className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg text-xs font-bold bg-emerald-500 hover:bg-emerald-400 active:bg-emerald-600 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 shadow-md shadow-emerald-950/40 transition-all"
+            className="flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-3 py-2.5 text-xs font-bold bg-blue-600 hover:bg-blue-500 active:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed text-white shadow-md shadow-blue-950/40 transition-all"
             title="Abrir cobro completo (F8)"
           >
             <CreditCard className="w-4 h-4 stroke-[2.5]" />

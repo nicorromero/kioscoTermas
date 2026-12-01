@@ -1,6 +1,6 @@
 // ─── Hook de Atajos de Teclado POS – Kiosco Termas ────────────────────────────
 // Centraliza los atajos de teclado para operaciones ágiles de mostrador.
-// Maneja F2, F8, F9, Esc y +/- de cantidad respetando los inputs de texto.
+// Maneja atajos de caja respetando los inputs de texto y del navegador.
 
 import { useEffect, type RefObject } from "react";
 
@@ -17,13 +17,17 @@ export interface PosShortcutsOptions {
   onIncrementLastItem?: () => void;
   /** Callback al presionar '-' (ajusta cantidad del último ítem en carrito) */
   onDecrementLastItem?: () => void;
+  /** Selecciona una línea del carrito por posición visible (teclas 1–9) */
+  onSelectCartLineByIndex?: (index: number) => boolean;
   onToggleOperator?: () => void;
   onSendToQr1?: () => void;
   onSendToQr2?: () => void;
   onOpenBuzzerPanel?: () => void;
-  onNavigateCatalog?: (direction: "UP" | "DOWN") => void;
-  onEnterCatalogSelection?: () => void;
-  /** Si true, deshabilita temporalmente los atajos */
+  /** Selector inline de extras abierto; conserva solo búsqueda y cobro. */
+  modifierPanelOpen?: boolean;
+  /** Si true, bloquea atajos de acción manteniendo Esc para cerrar el overlay activo */
+  modalOpen?: boolean;
+  /** Si true, deshabilita temporalmente todos los atajos */
   disabled?: boolean;
 }
 
@@ -33,7 +37,8 @@ export interface PosShortcutsOptions {
  * - F8: Abre modal de cobro del carrito.
  * - F9: Dispara cobro rápido en efectivo.
  * - Esc: Cierra modales / paneles activos.
- * - '+' / '-': Ajusta cantidad del último ítem (fuera de inputs/textareas).
+ * - '1'–'9': Selecciona la línea correspondiente del carrito (fuera de inputs).
+ * - '+' / '-': Ajusta cantidad de la línea seleccionada (o la última).
  */
 export function usePosShortcuts({
   searchInputRef,
@@ -42,12 +47,13 @@ export function usePosShortcuts({
   onEscape,
   onIncrementLastItem,
   onDecrementLastItem,
+  onSelectCartLineByIndex,
   onToggleOperator,
   onSendToQr1,
   onSendToQr2,
   onOpenBuzzerPanel,
-  onNavigateCatalog,
-  onEnterCatalogSelection,
+  modifierPanelOpen = false,
+  modalOpen = false,
   disabled = false,
 }: PosShortcutsOptions): void {
   useEffect(() => {
@@ -67,6 +73,20 @@ export function usePosShortcuts({
         target?.tagName === "SELECT" ||
         Boolean(target?.isContentEditable);
 
+      // ── Esc: Cerrar modal / panel ──
+      // Esc opera globalmente para poder cerrar modales o deseleccionar sin tocar el carrito
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        onEscape?.();
+        return;
+      }
+
+      // Con un modal o drawer abierto, no disparar atajos de catálogo, carrito o cobro
+      if (modalOpen) {
+        return;
+      }
+
       // ── F2: Enfocar buscador/lector ──
       if (event.key === "F2") {
         event.preventDefault();
@@ -75,16 +95,22 @@ export function usePosShortcuts({
         return;
       }
 
-      // ── Esc: Cerrar modal / panel ──
-      // Esc opera globalmente para poder cerrar modales o deseleccionar sin tocar el carrito
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onEscape?.();
+      // ── Si el foco está dentro de un campo de texto o formulario, no disparar atajos de mostrador ──
+      if (isInput) {
         return;
       }
 
-      // ── Si el foco está dentro de un campo de texto o formulario, no disparar atajos de mostrador ──
-      if (isInput) {
+      if (
+        modifierPanelOpen &&
+        event.key !== "F8" &&
+        event.key !== "F9"
+      ) {
+        return;
+      }
+
+      if (/^[1-9]$/.test(event.key)) {
+        const selected = onSelectCartLineByIndex?.(Number(event.key) - 1) ?? false;
+        if (selected) event.preventDefault();
         return;
       }
 
@@ -109,18 +135,6 @@ export function usePosShortcuts({
       if (event.key === "F10") {
         event.preventDefault();
         onOpenBuzzerPanel?.();
-        return;
-      }
-
-      if (event.key === "ArrowUp" || event.key === "ArrowDown") {
-        event.preventDefault();
-        onNavigateCatalog?.(event.key === "ArrowUp" ? "UP" : "DOWN");
-        return;
-      }
-
-      if (event.key === "Enter") {
-        event.preventDefault();
-        onEnterCatalogSelection?.();
         return;
       }
 
@@ -171,12 +185,13 @@ export function usePosShortcuts({
     onEscape,
     onIncrementLastItem,
     onDecrementLastItem,
+    onSelectCartLineByIndex,
     onToggleOperator,
     onSendToQr1,
     onSendToQr2,
     onOpenBuzzerPanel,
-    onNavigateCatalog,
-    onEnterCatalogSelection,
+    modifierPanelOpen,
+    modalOpen,
     disabled,
   ]);
 }

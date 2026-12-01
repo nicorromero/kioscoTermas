@@ -115,6 +115,7 @@ export const CatalogColumn: React.FC<CatalogColumnProps> = ({
   const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter" && filteredProducts.length > 0) {
       e.preventDefault();
+      e.stopPropagation();
       // Si hay coincidencia exacta de código de barras o es el primer resultado
       const target =
         filteredProducts.find((p) => p.barcode === searchQuery.trim()) ||

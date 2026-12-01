@@ -81,8 +81,8 @@ export const QueueColumn: React.FC<QueueColumnProps> = ({
         <button
           type="button"
           onClick={onToggleExpanded}
-          aria-label={`Abrir cola de pagos, ${queue.length} en espera, ${rejectedCount} rechazados`}
-          title="Abrir cola de pagos"
+          aria-label={`Abrir cola de pagos, ${queue.length} en espera, ${rejectedCount} rechazados, ${paymentHistory.length} pedidos recientes recuperables`}
+          title="Abrir cola de pagos y pedidos recientes"
           className="relative flex-1 flex flex-col items-center gap-3 pt-4 text-slate-300 hover:bg-slate-900 transition-colors"
         >
           <ChevronLeft className="w-4 h-4 text-slate-400" />
@@ -90,6 +90,12 @@ export const QueueColumn: React.FC<QueueColumnProps> = ({
           <span className="text-[10px] font-mono [writing-mode:vertical-rl]">
             Cola de pagos
           </span>
+          {paymentHistory.length > 0 && (
+            <span className="flex flex-col items-center gap-1 text-[9px] text-blue-300">
+              <History className="h-4 w-4" aria-hidden="true" />
+              {paymentHistory.length}
+            </span>
+          )}
           {queue.length > 0 && (
             <span className="absolute top-12 right-1 min-w-5 px-1 rounded-full bg-amber-500 text-slate-950 text-[10px] font-bold">
               {queue.length}
@@ -237,7 +243,7 @@ export const QueueColumn: React.FC<QueueColumnProps> = ({
                           retryDropdownId === sale.id ? null : sale.id
                         )
                       }
-                      className="w-full py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 flex items-center justify-center gap-1 transition-colors"
+                      className="min-h-10 w-full rounded-lg border border-blue-800 bg-blue-950/60 px-2 py-1.5 text-blue-200 flex items-center justify-center gap-1 transition-colors hover:bg-blue-900"
                       title="Cambiar medio de cobro o reintentar"
                     >
                       <RefreshCw className="w-3 h-3 text-cyan-400" />
@@ -274,7 +280,7 @@ export const QueueColumn: React.FC<QueueColumnProps> = ({
                   <button
                     type="button"
                     onClick={() => onMarkPaid(sale.id)}
-                    className="py-1.5 px-2 rounded-lg bg-emerald-600/90 hover:bg-emerald-500 text-slate-950 font-bold border border-emerald-400 flex items-center justify-center gap-1 transition-colors shadow-sm"
+                    className="min-h-10 rounded-lg bg-emerald-600/90 px-2 py-1.5 text-white font-bold border border-emerald-400 flex items-center justify-center gap-1 transition-colors shadow-sm"
                     title="Simular aprobación del pago (webhook / terminal OK)"
                   >
                     <CheckCircle2 className="w-3 h-3" />
@@ -286,7 +292,7 @@ export const QueueColumn: React.FC<QueueColumnProps> = ({
                     <button
                       type="button"
                       onClick={() => onMarkRejected(sale.id)}
-                      className="py-1.5 px-2 rounded-lg bg-rose-950/60 hover:bg-rose-900 text-rose-300 border border-rose-800/80 flex items-center justify-center gap-1 transition-colors"
+                      className="min-h-10 rounded-lg bg-rose-950/60 px-2 py-1.5 text-rose-300 border border-rose-700 flex items-center justify-center gap-1 transition-colors hover:bg-rose-900"
                       title="Simular rechazo de tarjeta o timeout de QR"
                     >
                       <XCircle className="w-3 h-3 text-rose-400" />
@@ -298,7 +304,7 @@ export const QueueColumn: React.FC<QueueColumnProps> = ({
                   <button
                     type="button"
                     onClick={() => onCancel(sale.id)}
-                    className={`py-1.5 px-2 rounded-lg bg-slate-850 hover:bg-rose-950 hover:text-rose-300 text-slate-400 border border-slate-800 flex items-center justify-center gap-1 transition-colors ${
+                    className={`min-h-10 rounded-lg bg-slate-850 px-2 py-1.5 hover:bg-rose-950 hover:text-rose-300 text-slate-400 border border-slate-700 flex items-center justify-center gap-1 transition-colors ${
                       isRejected ? "col-span-2" : ""
                     }`}
                     title="Cancelar venta y liberar cola"
@@ -360,7 +366,7 @@ export const QueueColumn: React.FC<QueueColumnProps> = ({
                   <button
                     type="button"
                     onClick={() => onRecover(sale.id)}
-                    className="w-full mt-2 py-1.5 px-2 rounded-md bg-cyan-950/70 hover:bg-cyan-900 text-cyan-200 border border-cyan-800/70 text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-colors"
+                    className="mt-2 flex min-h-10 w-full items-center justify-center gap-1.5 rounded-md border border-blue-800 bg-blue-950/70 px-2 py-1.5 text-[11px] font-semibold text-blue-200 transition-colors hover:bg-blue-900"
                   >
                     <RotateCcw className="w-3 h-3" />
                     Recuperar al carrito

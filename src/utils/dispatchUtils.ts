@@ -7,6 +7,37 @@ import type {
   Sale,
 } from "../types/pos";
 
+export const MIN_BUZZER_NUMBER = 1;
+export const MAX_BUZZER_NUMBER = 20;
+
+export interface BuzzerSlot {
+  number: string;
+  numeric: number;
+  occupied: boolean;
+}
+
+export interface BuzzerAvailability {
+  occupiedNumbers: Set<string>;
+  availableNumbers: string[];
+  nextAvailable: string | null;
+  slots: BuzzerSlot[];
+}
+
+export function normalizeBuzzerNumber(
+  value?: string | number | null,
+  min = MIN_BUZZER_NUMBER,
+  max = MAX_BUZZER_NUMBER,
+): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  const raw = String(value).trim();
+  if (!/^\d{1,2}$/.test(raw)) return undefined;
+  const numeric = Number(raw);
+  if (!Number.isInteger(numeric) || numeric < min || numeric > max) {
+    return undefined;
+  }
+  return String(numeric).padStart(2, "0");
+}
+
 export function requiresPreparation(
   product: Product,
 ): boolean {
@@ -14,21 +45,73 @@ export function requiresPreparation(
   return ["Sandwiches", "Licuados", "Combos"].includes(product.category);
 }
 
+export function cartItemRequiresPrep(
+  item: CartItem,
+  productsMap?: Map<string, Product>,
+): boolean {
+  if (item.requiresPrep !== undefined) return item.requiresPrep;
+  const product = productsMap?.get(item.productId);
+  return product ? requiresPreparation(product) : false;
+}
+
+export function saleRequiresBuzzer(
+  items: CartItem[],
+  products?: Product[] | Map<string, Product>,
+): boolean {
+  const productsMap =
+    products instanceof Map
+      ? products
+      : products
+        ? new Map(products.map((product) => [product.id, product]))
+        : undefined;
+  return items.some((item) => cartItemRequiresPrep(item, productsMap));
+}
+
+export function getBuzzerAvailability(
+  activeBuzzers: BuzzerState[],
+  activeSales: Sale[] = [],
+  min = MIN_BUZZER_NUMBER,
+  max = MAX_BUZZER_NUMBER,
+): BuzzerAvailability {
+  const occupiedNumbers = new Set<string>();
+
+  for (const buzzer of activeBuzzers) {
+    if (buzzer.releasedAt) continue;
+    const normalized = normalizeBuzzerNumber(buzzer.number, min, max);
+    if (normalized) occupiedNumbers.add(normalized);
+  }
+
+  for (const sale of activeSales) {
+    if (sale.status === "CANCELADA" || sale.status === "PAGADA") continue;
+    const normalized = normalizeBuzzerNumber(sale.buzzerNumber, min, max);
+    if (normalized) occupiedNumbers.add(normalized);
+  }
+
+  const slots: BuzzerSlot[] = [];
+  const availableNumbers: string[] = [];
+
+  for (let numeric = min; numeric <= max; numeric += 1) {
+    const number = String(numeric).padStart(2, "0");
+    const occupied = occupiedNumbers.has(number);
+    slots.push({ number, numeric, occupied });
+    if (!occupied) availableNumbers.push(number);
+  }
+
+  return {
+    occupiedNumbers,
+    availableNumbers,
+    nextAvailable: availableNumbers[0] ?? null,
+    slots,
+  };
+}
+
 export function findNextAvailableBuzzer(
   activeBuzzers: BuzzerState[],
-  from = 1,
-  to = 50,
+  from = MIN_BUZZER_NUMBER,
+  to = MAX_BUZZER_NUMBER,
+  activeSales: Sale[] = [],
 ): string | null {
-  const inUse = new Set(
-    activeBuzzers
-      .filter((buzzer) => !buzzer.releasedAt)
-      .map((buzzer) => buzzer.number),
-  );
-  for (let number = from; number <= to; number += 1) {
-    const formatted = String(number).padStart(2, "0");
-    if (!inUse.has(formatted)) return formatted;
-  }
-  return null;
+  return getBuzzerAvailability(activeBuzzers, activeSales, from, to).nextAvailable;
 }
 
 function ticketNumberForSale(sale: Sale): string {
@@ -68,13 +151,13 @@ function ticketPayload(
 function comandaPayload(
   sale: Sale,
   ticketNumber: string,
-  buzzerNumber: string,
+  buzzerNumber: string | undefined,
   items: CartItem[],
 ): string {
   return [
     "================================",
     `COMANDA #${ticketNumber}`,
-    `LLAMADOR N° ${buzzerNumber}`,
+    buzzerNumber ? `LLAMADOR N° ${buzzerNumber}` : "SIN LLAMADOR",
     `OPERADOR ${sale.operatedBy ?? "Operador 1"}`,
     "================================",
     ...items.map((item) => {
@@ -99,24 +182,21 @@ export function buildDispatchJobs(
   const ticketNumber = ticketNumberForSale(sale);
   const now = new Date().toISOString();
   const productsMap = new Map(products.map((product) => [product.id, product]));
-  const prepItems = sale.items.filter((item) => {
-    const product = productsMap.get(item.productId);
-    return product ? requiresPreparation(product) : false;
-  });
+  const prepItems = sale.items.filter((item) =>
+    cartItemRequiresPrep(item, productsMap),
+  );
 
-  const requestedBuzzer =
-    sale.buzzerNumber?.trim().padStart(2, "0");
+  const requestedBuzzer = normalizeBuzzerNumber(sale.buzzerNumber);
   const buzzerInUse = requestedBuzzer
     ? activeBuzzers.some(
-        (buzzer) => !buzzer.releasedAt && buzzer.number === requestedBuzzer,
+        (buzzer) =>
+          !buzzer.releasedAt &&
+          buzzer.saleId !== sale.id &&
+          normalizeBuzzerNumber(buzzer.number) === requestedBuzzer,
       )
     : false;
   const buzzerNumber =
-    prepItems.length > 0
-      ? requestedBuzzer && !buzzerInUse
-        ? requestedBuzzer
-        : findNextAvailableBuzzer(activeBuzzers) ?? undefined
-      : undefined;
+    requestedBuzzer && !buzzerInUse ? requestedBuzzer : undefined;
 
   const targets: PrintTarget[] = [
     "TICKET_PRINTER_1",
@@ -135,7 +215,7 @@ export function buildDispatchJobs(
     createdAt: now,
   }));
 
-  if (buzzerNumber && prepItems.length > 0) {
+  if (prepItems.length > 0) {
     jobs.push({
       id: `print-${sale.id}-KITCHEN_COMANDA`,
       saleId: sale.id,

@@ -173,7 +173,7 @@ ${activeInvoice.fiscalStatus === "AUTORIZADO" ? `CAE: ${activeInvoice.cae}\nVTO 
             <button
               type="button"
               onClick={() => setOfflineMode(!isOffline)}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all border shadow-sm ${
+              className={`flex min-h-11 items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all border shadow-sm ${
                 isOffline
                   ? "bg-amber-500 text-slate-950 border-amber-400 hover:bg-amber-400"
                   : "bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-750 hover:border-slate-600"
@@ -198,9 +198,9 @@ ${activeInvoice.fiscalStatus === "AUTORIZADO" ? `CAE: ${activeInvoice.cae}\nVTO 
               type="button"
               disabled={isOffline || pendingInvoices.length === 0 || isSyncing}
               onClick={handleSync}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all border ${
+              className={`flex min-h-11 items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all border ${
                 pendingInvoices.length > 0 && !isOffline
-                  ? "bg-emerald-500 text-slate-950 border-emerald-400 hover:bg-emerald-400 shadow-lg shadow-emerald-950 animate-pulse"
+                  ? "bg-blue-600 text-white border-blue-500 hover:bg-blue-500 shadow-lg shadow-blue-950"
                   : "bg-slate-850 text-slate-500 border-slate-800 cursor-not-allowed opacity-60"
               }`}
               title="Enviar a ARCA los comprobantes emitidos durante la contingencia offline"
@@ -245,7 +245,7 @@ ${activeInvoice.fiscalStatus === "AUTORIZADO" ? `CAE: ${activeInvoice.cae}\nVTO 
                     <p className="text-[10px] text-slate-400">Consumidor Final</p>
                   </div>
                 </div>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-800">
+                <span                 className="text-[10px] font-mono px-2 py-0.5 rounded bg-blue-950 text-blue-300 border border-blue-800">
                   Por Defecto (F9)
                 </span>
               </div>
@@ -406,7 +406,7 @@ ${activeInvoice.fiscalStatus === "AUTORIZADO" ? `CAE: ${activeInvoice.cae}\nVTO 
                           onClick={() => setSelectedInvoiceId(inv.id)}
                           className={`cursor-pointer transition-colors ${
                             isSelected
-                              ? "bg-slate-800/80 font-medium text-white"
+                              ? "bg-blue-950/80 font-medium text-slate-950"
                               : "hover:bg-slate-850 text-slate-300"
                           }`}
                         >
@@ -416,7 +416,7 @@ ${activeInvoice.fiscalStatus === "AUTORIZADO" ? `CAE: ${activeInvoice.cae}\nVTO 
                                 className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
                                   inv.invoiceType === "FACTURA_A"
                                     ? "bg-blue-950 text-blue-400 border border-blue-800"
-                                    : "bg-emerald-950 text-emerald-400 border border-emerald-800"
+                                    : "bg-slate-800 text-slate-200 border border-slate-600"
                                 }`}
                               >
                                 {inv.invoiceType === "FACTURA_A" ? "A" : "B"}
@@ -467,7 +467,7 @@ ${activeInvoice.fiscalStatus === "AUTORIZADO" ? `CAE: ${activeInvoice.cae}\nVTO 
                                 e.stopPropagation();
                                 setSelectedInvoiceId(inv.id);
                               }}
-                              className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-emerald-400 font-mono transition-colors"
+                              className="min-h-10 px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[11px] text-blue-300 font-mono transition-colors"
                             >
                               Ver Ticket
                             </button>

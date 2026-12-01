@@ -17,12 +17,14 @@ import type {
   CashMovementType,
   CashShift,
   PosnetReconciliationItem,
+  QrAccountConfig,
   ShiftApprovalStatus,
 } from "../types/pos";
 import { buildCashCloseSummary, calculateCashDifference, calculatePosnetDifference } from "../utils/cashShiftUtils";
+import { CASH_DENOMINATIONS } from "../utils/cashPayment";
 import { formatCurrency } from "../utils/format";
 
-type DialogType = "open" | "relay" | "movement" | "close" | "reconciliation" | "approval";
+type DialogType = "open" | "relay" | "movement" | "close" | "reconciliation" | "approval" | "qrAccounts";
 type CloseMode = "standard" | "quick";
 type ApprovalChoice = "PENDING" | "APPROVED" | "OBSERVED";
 type OperatingRole = "cashier" | "manager";
@@ -42,7 +44,6 @@ interface ReconciliationRow extends PosnetReconciliationItem {
 }
 
 const CASH_TOLERANCE = 1000;
-const DENOMINATIONS = [100, 500, 1000, 2000, 10000, 20000, 50000] as const;
 const MOVEMENT_LABELS: Record<CashMovementType, string> = {
   CASH_IN: "Ingreso",
   WITHDRAWAL: "Retiro",
@@ -72,14 +73,49 @@ function makeRows(items: PosnetReconciliationItem[]): ReconciliationRow[] {
   return items.map((item) => ({ ...item, key: createRowKey() }));
 }
 
-function makeDefaultRows(summary: CashCloseSummary): ReconciliationRow[] {
+function makeDefaultRows(
+  summary: CashCloseSummary,
+  qrAccounts: QrAccountConfig[],
+): ReconciliationRow[] {
+  const qrTotals = summary.totalsByQrAccount ?? {};
+  const qrAccountIds = new Set([
+    ...qrAccounts.filter((account) => account.enabled).map((account) => account.id),
+    ...Object.keys(qrTotals),
+  ]);
+  const hasQrAccountTotals = Object.keys(qrTotals).length > 0;
+  const attributedQrTotal = Object.values(qrTotals).reduce(
+    (total, amount) => total + amount,
+    0,
+  );
+  const unattributedQrTotal = Math.max(
+    0,
+    Math.round((summary.totalsByPayment.QR - attributedQrTotal) * 100) / 100,
+  );
+  const qrRows = [
+    ...(hasQrAccountTotals
+      ? [...qrAccountIds].map((id) => {
+          const amount = qrTotals[id] ?? 0;
+          const account = qrAccounts.find((entry) => entry.id === id);
+          return {
+            id: `qr-${id}`,
+            label: account?.label ?? `Cuenta QR (${id})`,
+            systemAmount: amount,
+            declaredAmount: amount,
+          };
+        })
+      : []),
+    ...(unattributedQrTotal > 0
+      ? [{
+          id: createRowKey(),
+          label: "QR (sin cuenta identificada)",
+          systemAmount: unattributedQrTotal,
+          declaredAmount: unattributedQrTotal,
+        }]
+      : []),
+  ];
+
   return makeRows([
-    {
-      id: createRowKey(),
-      label: "QR",
-      systemAmount: summary.totalsByPayment.QR,
-      declaredAmount: summary.totalsByPayment.QR,
-    },
+    ...qrRows,
     {
       id: createRowKey(),
       label: "Tarjeta / Posnet",
@@ -156,7 +192,7 @@ function Field({
 }
 
 const inputClass =
-  "w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder:text-slate-600 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500/50";
+  "w-full rounded-lg border border-slate-600 bg-slate-950 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/50";
 
 export function CashShiftManager({ onDialogChange }: CashShiftManagerProps) {
   const activeShift = usePosStore((state) => state.activeShift);
@@ -164,6 +200,8 @@ export function CashShiftManager({ onDialogChange }: CashShiftManagerProps) {
   const completedSales = usePosStore((state) => state.completedSales);
   const queue = usePosStore((state) => state.queue);
   const invoices = usePosStore((state) => state.invoices);
+  const qrAccounts = usePosStore((state) => state.qrAccounts);
+  const saveQrAccounts = usePosStore((state) => state.saveQrAccounts);
   const openShift = usePosStore((state) => state.openShift);
   const relayShift = usePosStore((state) => state.relayShift);
   const addCashMovement = usePosStore((state) => state.addCashMovement);
@@ -208,6 +246,7 @@ export function CashShiftManager({ onDialogChange }: CashShiftManagerProps) {
   const [approvalResolution, setApprovalResolution] = useState<Exclude<ShiftApprovalStatus, "NOT_REQUIRED" | "PENDING">>("APPROVED");
   const [approvalResolutionNote, setApprovalResolutionNote] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  const [qrAccountDrafts, setQrAccountDrafts] = useState<QrAccountConfig[]>([]);
 
   const sales = useMemo(() => {
     const byId = new Map<string, CashShiftManagerSale>();
@@ -240,7 +279,7 @@ export function CashShiftManager({ onDialogChange }: CashShiftManagerProps) {
   ).length;
   const hasPrecheckWarnings = pendingSalesCount > 0 || pendingOfflineInvoices > 0;
 
-  const countedCash = DENOMINATIONS.reduce(
+  const countedCash = CASH_DENOMINATIONS.reduce(
     (total, denomination) => total + denomination * (Number(denominationCount[denomination]) || 0),
     0,
   );
@@ -280,10 +319,13 @@ export function CashShiftManager({ onDialogChange }: CashShiftManagerProps) {
 
   const begin = (nextDialog: DialogType) => {
     setError("");
+    if (nextDialog === "qrAccounts") {
+      setQrAccountDrafts(qrAccounts.map((account) => ({ ...account })));
+    }
     if (nextDialog === "relay" || nextDialog === "close") {
       setClosedBy((current) => current || activeShift?.openedBy || "");
       if (nextDialog === "close" && closeSummary && posnetRows.length === 0) {
-        setPosnetRows(makeDefaultRows(closeSummary));
+        setPosnetRows(makeDefaultRows(closeSummary, qrAccounts));
       }
     }
     if (nextDialog === "movement") {
@@ -313,21 +355,18 @@ export function CashShiftManager({ onDialogChange }: CashShiftManagerProps) {
     }
   };
 
-  const approvalForDifference = (difference: number): {
-    approvalStatus?: ShiftApprovalStatus;
-    approvedBy?: string;
-    approvalNote?: string;
-  } => {
-    if (Math.abs(difference) <= CASH_TOLERANCE) return {};
-    if (!approvalNote.trim()) throw new Error("Agregá una observación para la diferencia fuera de tolerancia.");
-    if (approvalChoice !== "PENDING" && !approver.trim()) {
-      throw new Error("Indicá quién aprueba u observa la diferencia.");
+  const submitQrAccounts = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setError("");
+    setIsSaving(true);
+    try {
+      await saveQrAccounts(qrAccountDrafts);
+      setDialog(null);
+    } catch (actionError) {
+      setError(errorMessage(actionError));
+    } finally {
+      setIsSaving(false);
     }
-    return {
-      approvalStatus: approvalChoice,
-      approvedBy: approvalChoice === "PENDING" ? undefined : approver.trim(),
-      approvalNote: approvalNote.trim(),
-    };
   };
 
   const submitRelay = async (event: FormEvent<HTMLFormElement>) => {
@@ -336,7 +375,11 @@ export function CashShiftManager({ onDialogChange }: CashShiftManagerProps) {
     setError("");
     try {
       const difference = calculateCashDifference(declaredAmount, closeSummary.expectedCash);
-      const approval = approvalForDifference(difference);
+      const differenceNote =
+        Math.abs(difference) > CASH_TOLERANCE
+          ? `Diferencia de efectivo registrada al relevar: ${difference > 0 ? "sobrante" : "faltante"} ${formatCurrency(Math.abs(difference))}.`
+          : null;
+      const closeNotes = [notes.trim(), differenceNote].filter(Boolean).join(" ");
       setIsSaving(true);
       const closedShiftId = activeShift.id;
       await relayShift({
@@ -344,8 +387,8 @@ export function CashShiftManager({ onDialogChange }: CashShiftManagerProps) {
         declaredCash: declaredAmount,
         nextCashierName,
         nextOpeningCash: Number(nextOpeningCash),
-        notes: notes.trim() || undefined,
-        ...approval,
+        notes: closeNotes || undefined,
+        approvalStatus: "NOT_REQUIRED",
       });
       setDialog(null);
       setLastClosedTicketId(closedShiftId);
@@ -403,17 +446,31 @@ export function CashShiftManager({ onDialogChange }: CashShiftManagerProps) {
       }
       const cashDifference = calculateCashDifference(declaredAmount, closeSummary.expectedCash);
       const nonCashDifferences = posnetRows.map(calculatePosnetDifference);
-      const approval = approvalForDifference(
-        Math.max(Math.abs(cashDifference), ...nonCashDifferences.map(Math.abs)),
-      );
+      const differenceDescriptions: string[] = [];
+      if (Math.abs(cashDifference) > CASH_TOLERANCE) {
+        differenceDescriptions.push(
+          `efectivo ${cashDifference > 0 ? "sobrante" : "faltante"} ${formatCurrency(Math.abs(cashDifference))}`,
+        );
+      }
+      for (const [index, difference] of nonCashDifferences.entries()) {
+        if (Math.abs(difference) > CASH_TOLERANCE) {
+          differenceDescriptions.push(
+            `${posnetRows[index]?.label ?? "Posnet/QR"} ${difference > 0 ? "sobrante" : "faltante"} ${formatCurrency(Math.abs(difference))}`,
+          );
+        }
+      }
+      const differenceNote = differenceDescriptions.length > 0
+        ? `Diferencias registradas al cierre: ${differenceDescriptions.join("; ")}.`
+        : null;
+      const closeNotes = [notes.trim(), differenceNote].filter(Boolean).join(" ");
       setIsSaving(true);
       const closedSummary = await closeShift({
         closedBy,
         declaredCash: declaredAmount,
         posnetItems: posnetRows.map(({ key: _key, ...item }) => item),
         reconciliationPending: closeMode === "quick",
-        notes: notes.trim() || undefined,
-        ...approval,
+        notes: closeNotes || undefined,
+        approvalStatus: "NOT_REQUIRED",
       });
       setDialog(null);
       setLastClosedTicketId(closedSummary.shiftId);
@@ -519,14 +576,6 @@ export function CashShiftManager({ onDialogChange }: CashShiftManagerProps) {
   const expectedCash = closeSummary?.expectedCash ?? 0;
   const displayedTicketSummary = ticketShift?.closeSummary;
   const cashDifference = calculateCashDifference(declaredAmount, expectedCash);
-  const posnetDifferences = posnetRows.map((row) => ({
-    key: row.key,
-    difference: calculatePosnetDifference(row),
-  }));
-  const differenceNeedsApproval =
-    Math.abs(cashDifference) > CASH_TOLERANCE ||
-    posnetDifferences.some((item) => Math.abs(item.difference) > CASH_TOLERANCE);
-
   return (
     <>
       <section
@@ -535,11 +584,11 @@ export function CashShiftManager({ onDialogChange }: CashShiftManagerProps) {
       >
         {activeShift && closeSummary ? (
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-            <span className="rounded-full border border-emerald-700/70 bg-emerald-950/60 px-2 py-1 text-[11px] font-bold text-emerald-300">
+            <span className="rounded-full border border-amber-700/70 bg-amber-950/60 px-2 py-1 text-[11px] font-bold text-amber-300">
               Turno #{activeShift.shiftNumber}
             </span>
             <span className="truncate text-xs text-slate-300">{activeShift.openedBy}</span>
-            <span className="whitespace-nowrap text-xs font-semibold text-emerald-300">
+            <span className="whitespace-nowrap text-xs font-semibold text-slate-100">
               Teórico: {formatCurrency(closeSummary.expectedCash)}
             </span>
           </div>
@@ -554,12 +603,21 @@ export function CashShiftManager({ onDialogChange }: CashShiftManagerProps) {
         )}
 
         <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => begin("qrAccounts")}
+            className="flex min-h-10 items-center gap-1 rounded-lg border border-slate-600 px-2 py-1.5 text-[10px] font-semibold text-slate-200 hover:border-purple-500 sm:text-[11px]"
+            title="Configurar las cuentas QR disponibles para cobrar"
+          >
+            <QrCode className="h-3.5 w-3.5" />
+            <span>QR</span>
+          </button>
           <label className="flex items-center gap-1 text-[10px] text-slate-400">
             <span className="hidden sm:inline">Rol</span>
             <select
               value={operatingRole}
               onChange={(event) => setOperatingRole(event.target.value as OperatingRole)}
-              className="max-w-28 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-[10px] font-semibold text-slate-200"
+              className="min-h-10 max-w-28 rounded-lg border border-slate-600 bg-slate-950 px-2 py-1.5 text-[10px] font-semibold text-slate-200"
               aria-label="Modo de rol operativo"
               title="Selector de visibilidad operativa"
             >
@@ -571,25 +629,25 @@ export function CashShiftManager({ onDialogChange }: CashShiftManagerProps) {
             <button
               type="button"
               onClick={() => openTicket(lastClosedTicketId)}
-              className="rounded-lg border border-slate-700 px-2 py-1.5 text-[10px] font-semibold text-slate-200 hover:border-emerald-600"
+              className="min-h-10 rounded-lg border border-slate-600 px-2 py-1.5 text-[10px] font-semibold text-slate-200 hover:border-blue-500"
             >
               <span className="hidden sm:inline">Último ticket</span>
               <span className="sm:hidden">Ticket</span>
             </button>
           )}
           {!activeShift ? (
-            <button type="button" onClick={() => begin("open")} className="rounded-lg bg-emerald-400 px-2.5 py-1.5 text-[11px] font-bold text-slate-950 hover:bg-emerald-300">
+            <button type="button" onClick={() => begin("open")} className="min-h-10 rounded-lg bg-blue-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-blue-500">
               Abrir turno
             </button>
           ) : (
             <>
-              <button type="button" onClick={() => begin("movement")} className="flex items-center gap-1 rounded-lg border border-slate-700 px-2 py-1.5 text-[10px] font-semibold text-slate-200 hover:border-emerald-600 hover:text-white sm:text-[11px]">
+              <button type="button" onClick={() => begin("movement")} className="flex min-h-10 items-center gap-1 rounded-lg border border-slate-600 px-2 py-1.5 text-[10px] font-semibold text-slate-200 hover:border-blue-500 hover:text-white sm:text-[11px]">
               <Banknote className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Movimiento</span><span className="sm:hidden">Mov.</span>
               </button>
-              <button type="button" onClick={() => begin("relay")} className="flex items-center gap-1 rounded-lg border border-slate-700 px-2 py-1.5 text-[10px] font-semibold text-slate-200 hover:border-amber-600 hover:text-white sm:text-[11px]">
+              <button type="button" onClick={() => begin("relay")} className="flex min-h-10 items-center gap-1 rounded-lg border border-slate-600 px-2 py-1.5 text-[10px] font-semibold text-slate-200 hover:border-amber-600 hover:text-white sm:text-[11px]">
               <RefreshCw className="h-3.5 w-3.5" /> <span className="hidden sm:inline">Relevar</span><span className="sm:hidden">Relevo</span>
               </button>
-              <button type="button" onClick={() => begin("close")} className="flex items-center gap-1 rounded-lg bg-rose-700 px-2 py-1.5 text-[10px] font-bold text-white hover:bg-rose-600 sm:text-[11px]">
+              <button type="button" onClick={() => begin("close")} className="flex min-h-10 items-center gap-1 rounded-lg bg-rose-700 px-2 py-1.5 text-[10px] font-bold text-white hover:bg-rose-600 sm:text-[11px]">
                 <ReceiptText className="h-3.5 w-3.5" /> Cerrar Caja
               </button>
             </>
@@ -661,6 +719,64 @@ export function CashShiftManager({ onDialogChange }: CashShiftManagerProps) {
         </DialogFrame>
       )}
 
+      {dialog === "qrAccounts" && (
+        <DialogFrame
+          title="Cuentas QR"
+          description="Habilitá solo las cuentas que se usan en esta sucursal. Debe quedar al menos una activa."
+          onClose={closeDialog}
+        >
+          <form onSubmit={submitQrAccounts} className="space-y-4">
+            <div className="space-y-2">
+              {qrAccountDrafts.map((account, index) => (
+                <div
+                  key={account.id}
+                  className="grid grid-cols-[auto_1fr] items-center gap-3 rounded-xl border border-slate-800 bg-slate-950/60 p-3"
+                >
+                  <label className="flex items-center gap-2 text-xs font-semibold text-slate-200">
+                    <input
+                      type="checkbox"
+                      checked={account.enabled}
+                      onChange={(event) =>
+                        setQrAccountDrafts((drafts) =>
+                          drafts.map((entry, entryIndex) =>
+                            entryIndex === index
+                              ? { ...entry, enabled: event.target.checked }
+                              : entry,
+                          ),
+                        )
+                      }
+                    />
+                    Activa
+                  </label>
+                  <Field label={`Nombre de ${account.id}`}>
+                    <input
+                      required
+                      value={account.label}
+                      onChange={(event) =>
+                        setQrAccountDrafts((drafts) =>
+                          drafts.map((entry, entryIndex) =>
+                            entryIndex === index
+                              ? { ...entry, label: event.target.value }
+                              : entry,
+                          ),
+                        )
+                      }
+                      className={inputClass}
+                    />
+                  </Field>
+                </div>
+              ))}
+            </div>
+            <ErrorMessage message={error} />
+            <DialogActions
+              onCancel={closeDialog}
+              saving={isSaving}
+              submitLabel="Guardar cuentas QR"
+            />
+          </form>
+        </DialogFrame>
+      )}
+
       {dialog === "movement" && activeShift && (
         <DialogFrame title="Movimiento de caja" description={`Turno #${activeShift.shiftNumber} · efectivo teórico ${formatCurrency(expectedCash)}`} onClose={closeDialog}>
           <form onSubmit={submitMovement} className="space-y-4">
@@ -686,7 +802,7 @@ export function CashShiftManager({ onDialogChange }: CashShiftManagerProps) {
               </Field>
             </div>
             <div className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-xs text-slate-300">
-              Efectivo teórico después del movimiento: <strong className="text-emerald-300">{formatCurrency(expectedCash + (movementType === "CASH_IN" ? 1 : -1) * (Number(movementAmount) || 0))}</strong>
+              Efectivo teórico después del movimiento: <strong className="text-blue-400">{formatCurrency(expectedCash + (movementType === "CASH_IN" ? 1 : -1) * (Number(movementAmount) || 0))}</strong>
             </div>
             <ErrorMessage message={error} />
             <DialogActions onCancel={closeDialog} saving={isSaving} submitLabel="Registrar movimiento" />
@@ -713,7 +829,6 @@ export function CashShiftManager({ onDialogChange }: CashShiftManagerProps) {
               </Field>
             </div>
             <DifferenceLine label="Diferencia de efectivo" difference={cashDifference} />
-            {Math.abs(cashDifference) > CASH_TOLERANCE && <ApprovalFields choice={approvalChoice} onChoice={setApprovalChoice} approver={approver} onApprover={setApprover} note={approvalNote} onNote={setApprovalNote} />}
             <Field label="Nota del relevo (opcional)">
               <textarea rows={2} value={notes} onChange={(event) => setNotes(event.target.value)} className={inputClass} placeholder="Observaciones del turno saliente" />
             </Field>
@@ -768,7 +883,7 @@ export function CashShiftManager({ onDialogChange }: CashShiftManagerProps) {
               </div>
               {useDenominations ? (
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  {DENOMINATIONS.map((denomination) => (
+                  {CASH_DENOMINATIONS.map((denomination) => (
                     <label key={denomination} className="flex items-center gap-2 rounded-lg border border-slate-800 px-2 py-1.5 text-[10px] text-slate-300">
                       <span className="min-w-12">{formatCurrency(denomination)}</span>
                       <input type="number" min="0" step="1" value={denominationCount[denomination] ?? ""} onChange={(event) => setDenominationCount((counts) => ({ ...counts, [denomination]: event.target.value }))} className="w-full min-w-0 bg-transparent text-right text-xs text-white outline-none" aria-label={`Cantidad de billetes de ${denomination}`} />
@@ -780,8 +895,8 @@ export function CashShiftManager({ onDialogChange }: CashShiftManagerProps) {
               )}
               <div className="flex flex-wrap justify-between gap-2 text-xs">
                 <span className="text-slate-400">Declarado: <strong className="text-white">{formatCurrency(declaredAmount)}</strong></span>
-                <span className={cashDifference === 0 ? "text-emerald-300" : "text-amber-300"}>
-                  Diferencia: <strong>{cashDifference > 0 ? "+" : ""}{formatCurrency(cashDifference)}</strong>
+                <span className={cashDifference === 0 ? "text-emerald-300" : cashDifference < 0 ? "text-rose-300" : "text-amber-300"}>
+                  {cashDifference === 0 ? "Exacto" : cashDifference < 0 ? "Faltante" : "Sobrante"}: <strong>{cashDifference > 0 ? "+" : ""}{formatCurrency(cashDifference)}</strong>
                 </span>
               </div>
             </div>
@@ -798,10 +913,6 @@ export function CashShiftManager({ onDialogChange }: CashShiftManagerProps) {
               </div>
               <ReconciliationRows rows={posnetRows} onChange={updatePosnetRow} onRemove={(key) => setPosnetRows((rows) => rows.filter((row) => row.key !== key))} />
             </section>
-
-            {differenceNeedsApproval && (
-              <ApprovalFields choice={approvalChoice} onChoice={setApprovalChoice} approver={approver} onApprover={setApprover} note={approvalNote} onNote={setApprovalNote} />
-            )}
 
             <Field label={hasPrecheckWarnings ? "Nota obligatoria para continuar" : "Notas u observaciones (opcional)"}>
               <textarea rows={2} required={hasPrecheckWarnings} value={notes} onChange={(event) => setNotes(event.target.value)} className={inputClass} placeholder="Dejá una nota de cierre o aclaración" />
@@ -869,9 +980,9 @@ export function CashShiftManager({ onDialogChange }: CashShiftManagerProps) {
 
 function CashExpectedCard({ expectedCash }: { expectedCash: number }) {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-800/70 bg-emerald-950/30 px-3 py-2.5">
-      <span className="text-xs font-semibold text-emerald-100">Efectivo teórico</span>
-      <strong className="font-mono text-lg text-emerald-300">{formatCurrency(expectedCash)}</strong>
+    <div className="flex items-center justify-between gap-3 rounded-xl border border-blue-800/70 bg-blue-950/30 px-3 py-2.5">
+      <span className="text-xs font-semibold text-blue-100">Efectivo teórico</span>
+      <strong className="font-mono text-lg text-blue-300">{formatCurrency(expectedCash)}</strong>
     </div>
   );
 }
@@ -944,9 +1055,18 @@ function PaymentTile({ icon, label, value }: { icon: ReactNode; label: string; v
 }
 
 function DifferenceLine({ label, difference }: { label: string; difference: number }) {
+  const statusLabel =
+    difference === 0 ? "Exacto" : difference < 0 ? "Faltante" : "Sobrante";
+  const differenceClass =
+    difference === 0
+      ? "border-emerald-700/70 bg-emerald-950/30 text-emerald-200"
+      : difference < 0
+        ? "border-rose-700/70 bg-rose-950/30 text-rose-200"
+        : "border-amber-700/70 bg-amber-950/30 text-amber-200";
+
   return (
-    <div className={`flex justify-between rounded-lg border px-3 py-2 text-xs ${Math.abs(difference) > CASH_TOLERANCE ? "border-amber-700/70 bg-amber-950/30 text-amber-200" : "border-slate-800 bg-slate-950 text-slate-300"}`}>
-      <span>{label} · tolerancia {formatCurrency(CASH_TOLERANCE)}</span>
+    <div className={`flex justify-between rounded-lg border px-3 py-2 text-xs ${differenceClass}`}>
+      <span>{label} · {statusLabel} · tolerancia {formatCurrency(CASH_TOLERANCE)}</span>
       <strong>{difference > 0 ? "+" : ""}{formatCurrency(difference)}</strong>
     </div>
   );
@@ -1032,7 +1152,7 @@ function DialogActions({
   return (
     <div className="flex justify-end gap-2 border-t border-slate-800 pt-3">
       <button type="button" onClick={onCancel} className="rounded-lg px-3 py-2 text-xs text-slate-300 hover:bg-slate-800">Volver (Esc)</button>
-      <button type="submit" disabled={saving} className="flex items-center gap-1.5 rounded-lg bg-emerald-400 px-3 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-300 disabled:cursor-wait disabled:opacity-50">
+      <button type="submit" disabled={saving} className="flex min-h-10 items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white hover:bg-blue-500 disabled:cursor-wait disabled:opacity-50">
         {saving ? <ClipboardList className="h-3.5 w-3.5 animate-pulse" /> : <Check className="h-3.5 w-3.5" />}
         {saving ? "Guardando..." : submitLabel}
       </button>

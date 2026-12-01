@@ -1,6 +1,7 @@
-import React, { useEffect, useRef, useState, useCallback } from "react";
+import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { usePosStore } from "./store/usePosStore";
 import { usePosShortcuts } from "./hooks/usePosShortcuts";
+import { saleRequiresBuzzer } from "./utils/dispatchUtils";
 import type {
   Product,
   SelectedModifier,
@@ -12,35 +13,32 @@ import type {
 import {
   Header,
   type PosColorTheme,
-  type PosDemoView,
+  type PosView,
 } from "./components/Header";
 import { CatalogColumn } from "./components/CatalogColumn";
 import { CartColumn } from "./components/CartColumn";
 import { QueueColumn } from "./components/QueueColumn";
 import { PaymentModal } from "./components/PaymentModal";
 import { QuickCashModal } from "./components/QuickCashModal";
-import { SimulationPanel } from "./components/SimulationPanel";
 import { BillingOfflineView } from "./components/BillingOfflineView";
-import { OwnerMobileView } from "./components/OwnerMobileView";
 import { CashShiftManager } from "./components/CashShiftManager";
 import { BuzzerPrintDrawer } from "./components/BuzzerPrintDrawer";
 
 function readColorThemePreference(): PosColorTheme {
   try {
-    return window.localStorage.getItem("kioscoTermas:theme") === "arena"
-      ? "arena"
-      : "dark";
+    const preference = window.localStorage.getItem("kioscoTermas:theme");
+    return preference === "dark" ? "dark" : "light";
   } catch (error) {
     console.error("No se pudo leer la preferencia de tema.", error);
-    return "dark";
+    return "light";
   }
 }
 
 export function App() {
   const searchInputRef = useRef<HTMLInputElement>(null);
 
-  // ── Navegación "Modo Demo" (3 Vistas) ──
-  const [activeView, setActiveView] = useState<PosDemoView>("caja");
+  // ── Navegación entre caja y facturación ──
+  const [activeView, setActiveView] = useState<PosView>("caja");
   const [colorTheme, setColorTheme] =
     useState<PosColorTheme>(readColorThemePreference);
 
@@ -54,11 +52,13 @@ export function App() {
   const cartDiscount = usePosStore((s) => s.cartDiscount);
   const selectedLineKey = usePosStore((s) => s.selectedLineKey);
   const queue = usePosStore((s) => s.queue);
+  const qrAccounts = usePosStore((s) => s.qrAccounts);
   const paymentHistory = usePosStore((s) => s.paymentHistory);
   const activeOperator = usePosStore((s) => s.activeOperator);
   const activeBuzzers = usePosStore((s) => s.activeBuzzers);
   const printJobs = usePosStore((s) => s.printJobs);
   const completedSales = usePosStore((s) => s.completedSales);
+  const activeShift = usePosStore((s) => s.activeShift);
 
   const addToCartStore = usePosStore((s) => s.addToCart);
   const selectCartLine = usePosStore((s) => s.selectCartLine);
@@ -75,7 +75,6 @@ export function App() {
   const retrySale = usePosStore((s) => s.retrySale);
   const cancelSale = usePosStore((s) => s.cancelSale);
   const recoverSaleToCart = usePosStore((s) => s.recoverSaleToCart);
-  const recordCashPayment = usePosStore((s) => s.recordCashPayment);
   const setActiveOperator = usePosStore((s) => s.setActiveOperator);
   const releaseBuzzer = usePosStore((s) => s.releaseBuzzer);
   const retryPrintJob = usePosStore((s) => s.retryPrintJob);
@@ -83,12 +82,17 @@ export function App() {
   // ── Estado UI Local ──
   const [configuringProduct, setConfiguringProduct] = useState<Product | null>(null);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+  const [paymentModalInitialMethod, setPaymentModalInitialMethod] = useState<PaymentMethod | undefined>(undefined);
+  const [paymentModalInitialQr, setPaymentModalInitialQr] = useState<string | undefined>(undefined);
   const [isQuickCashModalOpen, setIsQuickCashModalOpen] = useState(false);
-  const [isSimulationOpen, setIsSimulationOpen] = useState(false);
+
+  const cartRequiresBuzzer = useMemo(
+    () => saleRequiresBuzzer(cart, productsMap),
+    [cart, productsMap],
+  );
   const [isProductDrawerOpen, setIsProductDrawerOpen] = useState(false);
   const [isCashShiftDialogOpen, setIsCashShiftDialogOpen] = useState(false);
   const [isBuzzerPanelOpen, setIsBuzzerPanelOpen] = useState(false);
-  const [catalogIndex, setCatalogIndex] = useState(0);
   const [drawerTargetProduct, setDrawerTargetProduct] = useState<Product | null>(null);
   const [isQueueExpanded, setIsQueueExpanded] = useState(false);
 
@@ -102,7 +106,8 @@ export function App() {
   }, [hydrate]);
 
   useEffect(() => {
-    document.documentElement.dataset.theme = colorTheme;
+    document.documentElement.dataset.theme =
+      colorTheme === "light" ? "arena" : "dark";
     try {
       window.localStorage.setItem("kioscoTermas:theme", colorTheme);
     } catch (error) {
@@ -188,6 +193,32 @@ export function App() {
     handleUpdateQty(targetKey, -1);
   }, [cart, selectedLineKey, handleUpdateQty, isPaymentModalOpen, isQuickCashModalOpen, isProductDrawerOpen, configuringProduct]);
 
+  const handleSelectCartLineByIndex = useCallback(
+    (index: number) => {
+      if (
+        isPaymentModalOpen ||
+        isQuickCashModalOpen ||
+        isProductDrawerOpen ||
+        configuringProduct !== null
+      ) {
+        return false;
+      }
+
+      const item = cart[index];
+      if (!item) return false;
+      selectCartLine(item.lineKey);
+      return true;
+    },
+    [
+      cart,
+      selectCartLine,
+      isPaymentModalOpen,
+      isQuickCashModalOpen,
+      isProductDrawerOpen,
+      configuringProduct,
+    ],
+  );
+
   // Atajo Esc: Cierra modales/paneles sin tocar el carrito
   const handleEscape = useCallback(() => {
     if (isBuzzerPanelOpen) {
@@ -211,23 +242,21 @@ export function App() {
       setConfiguringProduct(null);
       return;
     }
-    if (isSimulationOpen) {
-      setIsSimulationOpen(false);
-      return;
-    }
-  }, [isProductDrawerOpen, isPaymentModalOpen, isQuickCashModalOpen, configuringProduct, isSimulationOpen, isBuzzerPanelOpen]);
+  }, [isProductDrawerOpen, isPaymentModalOpen, isQuickCashModalOpen, configuringProduct, isBuzzerPanelOpen]);
 
   // Atajo F8: Abrir cobro normal (QR, Tarjeta, Efectivo)
   const handleOpenCheckout = useCallback(() => {
-    if (cart.length === 0 || isPaymentModalOpen || isQuickCashModalOpen || isProductDrawerOpen) return;
+    if (cart.length === 0 || !activeShift || isPaymentModalOpen || isQuickCashModalOpen || isProductDrawerOpen) return;
+    setPaymentModalInitialMethod(undefined);
+    setPaymentModalInitialQr(undefined);
     setIsPaymentModalOpen(true);
-  }, [cart.length, isPaymentModalOpen, isQuickCashModalOpen, isProductDrawerOpen]);
+  }, [activeShift, cart.length, isPaymentModalOpen, isQuickCashModalOpen, isProductDrawerOpen]);
 
   // Atajo F9: Efectivo Rápido (Factura B + vuelto instantáneo)
   const handleQuickCash = useCallback(() => {
-    if (cart.length === 0 || isPaymentModalOpen || isQuickCashModalOpen || isProductDrawerOpen) return;
+    if (cart.length === 0 || !activeShift || isPaymentModalOpen || isQuickCashModalOpen || isProductDrawerOpen) return;
     setIsQuickCashModalOpen(true);
-  }, [cart.length, isPaymentModalOpen, isQuickCashModalOpen, isProductDrawerOpen]);
+  }, [activeShift, cart.length, isPaymentModalOpen, isQuickCashModalOpen, isProductDrawerOpen]);
 
   const handleToggleOperator = useCallback(() => {
     setActiveOperator(
@@ -235,8 +264,17 @@ export function App() {
     );
   }, [activeOperator, setActiveOperator]);
 
-  const handleSendToQr = useCallback(async (qrAccountId: "QR_1" | "QR_2") => {
-    if (cart.length === 0 || isPaymentModalOpen || isQuickCashModalOpen) return;
+  const enabledQrAccounts = qrAccounts.filter((account) => account.enabled);
+  const handleSendToQr = useCallback(async (qrAccountId: string) => {
+    if (
+      cart.length === 0 ||
+      !activeShift ||
+      isPaymentModalOpen ||
+      isQuickCashModalOpen ||
+      isProductDrawerOpen ||
+      isBuzzerPanelOpen
+    ) return;
+    if (!qrAccounts.some((account) => account.id === qrAccountId && account.enabled)) return;
     await submitSaleStore(
       "QR",
       undefined,
@@ -245,23 +283,16 @@ export function App() {
       undefined,
       qrAccountId,
     );
-  }, [cart.length, isPaymentModalOpen, isQuickCashModalOpen, submitSaleStore]);
+  }, [activeShift, cart.length, isBuzzerPanelOpen, isPaymentModalOpen, isProductDrawerOpen, isQuickCashModalOpen, qrAccounts, submitSaleStore]);
 
-  const handleNavigateCatalog = useCallback((direction: "UP" | "DOWN") => {
-    if (products.length === 0) return;
-    setCatalogIndex((current) => {
-      const next = direction === "UP" ? current - 1 : current + 1;
-      return (next + products.length) % products.length;
-    });
-  }, [products.length]);
+  const hasModalOverlay =
+    isPaymentModalOpen ||
+    isQuickCashModalOpen ||
+    isProductDrawerOpen ||
+    isBuzzerPanelOpen ||
+    isCashShiftDialogOpen;
 
-  const handleEnterCatalogSelection = useCallback(() => {
-    if (products.length === 0 || isProductDrawerOpen) return;
-    const product = products[catalogIndex % products.length];
-    if (product) addToCartStore(product);
-  }, [addToCartStore, catalogIndex, isProductDrawerOpen, products]);
-
-  // Registro de atajos de teclado (deshabilitados fuera de la vista Caja o con Drawer abierto)
+  // Registro de atajos de teclado (bloqueados fuera de Caja o con modales/drawers abiertos)
   usePosShortcuts({
     searchInputRef,
     onOpenCheckout: handleOpenCheckout,
@@ -269,13 +300,18 @@ export function App() {
     onEscape: handleEscape,
     onIncrementLastItem: handleIncrementLastItem,
     onDecrementLastItem: handleDecrementLastItem,
+    onSelectCartLineByIndex: handleSelectCartLineByIndex,
     onToggleOperator: handleToggleOperator,
-    onSendToQr1: () => void handleSendToQr("QR_1"),
-    onSendToQr2: () => void handleSendToQr("QR_2"),
+    onSendToQr1: enabledQrAccounts[0]
+      ? () => void handleSendToQr(enabledQrAccounts[0].id)
+      : undefined,
+    onSendToQr2: enabledQrAccounts[1]
+      ? () => void handleSendToQr(enabledQrAccounts[1].id)
+      : undefined,
     onOpenBuzzerPanel: () => setIsBuzzerPanelOpen(true),
-    onNavigateCatalog: handleNavigateCatalog,
-    onEnterCatalogSelection: handleEnterCatalogSelection,
-    disabled: activeView !== "caja" || isProductDrawerOpen || isCashShiftDialogOpen,
+    modifierPanelOpen: configuringProduct !== null,
+    modalOpen: hasModalOverlay,
+    disabled: activeView !== "caja" || isCashShiftDialogOpen,
   });
 
   // Finalizar cobro desde el modal general (F8)
@@ -285,10 +321,10 @@ export function App() {
     cashReceived?: number,
     invoiceType: InvoiceType = "FACTURA_B",
     customer?: FiscalCustomer,
-    qrAccountId?: "QR_1" | "QR_2",
+    qrAccountId?: string,
     buzzerNumber?: string,
   ) => {
-    const sale = await submitSaleStore(
+    await submitSaleStore(
       method,
       notes,
       invoiceType,
@@ -297,32 +333,30 @@ export function App() {
       qrAccountId,
       buzzerNumber,
     );
-    // Si fue en efectivo con dinero recibido, liquidar y emitir factura inmediatamente
-    if (method === "EFECTIVO" && cashReceived !== undefined) {
-      await recordCashPayment(sale.id, cashReceived, invoiceType, customer);
-    }
   };
 
   // Confirmar cobro rápido en efectivo (F9)
   const handleConfirmQuickCash = async (
     cashReceived: number,
     invoiceType: InvoiceType = "FACTURA_B",
-    customer?: FiscalCustomer
+    customer?: FiscalCustomer,
+    buzzerNumber?: string,
   ) => {
-    const sale = await submitSaleStore(
+    await submitSaleStore(
       "EFECTIVO",
       "Cobro Rápido Mostrador",
       invoiceType,
       customer,
-      cashReceived
+      cashReceived,
+      undefined,
+      buzzerNumber,
     );
-    await recordCashPayment(sale.id, cashReceived, invoiceType, customer);
   };
 
   if (!catalogReady) {
     return (
       <div
-        data-theme={colorTheme}
+        data-theme={colorTheme === "light" ? "arena" : "dark"}
         className="h-full flex items-center justify-center bg-slate-950 text-white font-mono gap-3"
       >
         <span className="w-4 h-4 rounded-full border-2 border-emerald-400 border-t-transparent animate-spin" />
@@ -333,20 +367,18 @@ export function App() {
 
   return (
     <div
-      data-theme={colorTheme}
+      data-theme={colorTheme === "light" ? "arena" : "dark"}
       className="h-full flex flex-col bg-slate-950 text-slate-100 overflow-hidden font-sans"
     >
       {/* ── Barra Superior ("Modo Demo" con Selector de 3 Vistas) ── */}
       <Header
         activeView={activeView}
         onSelectView={setActiveView}
-        onToggleSimulation={() => setIsSimulationOpen(!isSimulationOpen)}
-        simulationOpen={isSimulationOpen}
         queuedCount={queue.length}
         colorTheme={colorTheme}
         onToggleColorTheme={() =>
           setColorTheme((currentTheme) =>
-            currentTheme === "arena" ? "dark" : "arena"
+            currentTheme === "light" ? "dark" : "light"
           )
         }
         onOpenBuzzerPanel={() => setIsBuzzerPanelOpen(true)}
@@ -433,9 +465,6 @@ export function App() {
       {/* ── Vista 2: Facturación B/A + Offline ── */}
       {activeView === "facturacion" && <BillingOfflineView />}
 
-      {/* ── Vista 3: Celular Dueño ── */}
-      {activeView === "dueno" && <OwnerMobileView />}
-
       {/* ── Modal de Cobro General (F8) ── */}
       <PaymentModal
         isOpen={isPaymentModalOpen}
@@ -443,6 +472,12 @@ export function App() {
         cartTotal={cartTotal}
         cartDiscount={cartDiscount}
         itemCount={cart.reduce((sum, i) => sum + i.qty, 0)}
+        requiresBuzzer={cartRequiresBuzzer}
+        activeBuzzers={activeBuzzers}
+        activeSales={queue}
+        qrAccounts={qrAccounts}
+        initialMethod={paymentModalInitialMethod}
+        initialQrAccountId={paymentModalInitialQr}
         onSubmitSale={handleSubmitSale}
       />
 
@@ -453,6 +488,9 @@ export function App() {
         cartTotal={cartTotal}
         cartDiscount={cartDiscount}
         itemCount={cart.reduce((sum, i) => sum + i.qty, 0)}
+        requiresBuzzer={cartRequiresBuzzer}
+        activeBuzzers={activeBuzzers}
+        activeSales={queue}
         onConfirmQuickCash={handleConfirmQuickCash}
       />
 
@@ -466,14 +504,6 @@ export function App() {
         onRetry={(jobId) => void retryPrintJob(jobId)}
       />
 
-      {/* ── Panel Flotante de Simulación QR / Webhooks ── */}
-      <SimulationPanel
-        isOpen={isSimulationOpen}
-        onClose={() => setIsSimulationOpen(false)}
-        queue={queue}
-        onMarkPaid={markSalePaid}
-        onMarkRejected={markSaleRejected}
-      />
     </div>
   );
 }

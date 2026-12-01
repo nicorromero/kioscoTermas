@@ -166,9 +166,9 @@ export const ModifierBar: React.FC<ModifierBarProps> = ({
                 type="button"
                 onClick={() => toggleModifier(mod)}
                 aria-pressed={isSelected}
-                className={`rounded border px-1.5 py-1 text-[10px] transition-colors ${
+                className={`min-h-10 rounded border px-2 py-1 text-[10px] transition-colors ${
                   isSelected
-                    ? "border-emerald-500 bg-emerald-950 text-emerald-300"
+                      ? "border-blue-500 bg-blue-950 text-blue-300"
                     : "border-slate-700 bg-slate-900 text-slate-400 hover:text-white"
                 }`}
               >
@@ -212,9 +212,9 @@ export const ModifierBar: React.FC<ModifierBarProps> = ({
                 type="button"
                 onClick={() => toggleModifier(mod)}
                 aria-pressed={isSelected}
-                className={`rounded border px-1.5 py-1 text-[10px] transition-colors ${
+                className={`min-h-10 rounded border px-2 py-1 text-[10px] transition-colors ${
                   isSelected
-                    ? "border-emerald-500 bg-emerald-950 text-emerald-300"
+                      ? "border-blue-500 bg-blue-950 text-blue-300"
                     : "border-slate-700 bg-slate-900 text-slate-400 hover:text-white"
                 }`}
               >
@@ -283,16 +283,16 @@ export const ModifierBar: React.FC<ModifierBarProps> = ({
                 key={mod.id}
                 type="button"
                 onClick={() => toggleModifier(mod)}
-                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-all ${
+                className={`flex min-h-10 items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-all ${
                   isSelected
-                    ? "bg-emerald-600 text-white border-emerald-400 shadow-sm shadow-emerald-950"
+                    ? "bg-blue-600 text-white border-blue-400 shadow-sm shadow-blue-950"
                     : "bg-slate-800 text-slate-300 border-slate-700 hover:border-slate-600 hover:bg-slate-750"
                 }`}
               >
                 <div
                   className={`w-3.5 h-3.5 rounded flex items-center justify-center border ${
                     isSelected
-                      ? "bg-emerald-400 text-slate-950 border-emerald-400"
+                      ? "bg-blue-400 text-slate-950 border-blue-400"
                       : "border-slate-600 bg-slate-900"
                   }`}
                 >
@@ -301,7 +301,7 @@ export const ModifierBar: React.FC<ModifierBarProps> = ({
                 <span>{mod.name}</span>
                 <span
                   className={`font-mono text-[11px] ${
-                    isSelected ? "text-emerald-100" : mod.priceDelta > 0 ? "text-emerald-400 font-bold" : "text-slate-400"
+                    isSelected ? "text-blue-100" : mod.priceDelta > 0 ? "text-blue-400 font-bold" : "text-slate-400"
                   }`}
                 >
                   {mod.priceDelta > 0
@@ -320,7 +320,7 @@ export const ModifierBar: React.FC<ModifierBarProps> = ({
       <div className="flex items-center justify-between pt-1 border-t border-slate-800">
         <div className="flex items-baseline gap-2">
           <span className="text-xs text-slate-400">Total Ítem:</span>
-          <span className="text-base font-bold font-mono text-emerald-400">
+          <span className="text-base font-bold font-mono text-blue-400">
             {formatCurrency(finalUnitPrice)}
           </span>
           {selectedArray.length > 0 && (
@@ -341,7 +341,7 @@ export const ModifierBar: React.FC<ModifierBarProps> = ({
           <button
             type="button"
             onClick={handleConfirm}
-            className="px-4 py-1.5 rounded-md text-xs font-bold text-slate-950 bg-emerald-400 hover:bg-emerald-300 active:bg-emerald-500 shadow-md shadow-emerald-950 flex items-center gap-1.5 transition-all"
+            className="min-h-11 px-4 py-1.5 rounded-md text-xs font-bold text-white bg-blue-600 hover:bg-blue-500 active:bg-blue-700 shadow-md shadow-blue-950 flex items-center gap-1.5 transition-all"
           >
             <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
             Agregar al Carrito

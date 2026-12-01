@@ -11,17 +11,13 @@ Desarrollado con **React 19**, **TypeScript**, **Vite**, **Tailwind CSS v4**, **
 1. **Caja Kiosco (3 Columnas)**
    - **Catálogo (~120 productos):** Sándwiches, milanesas, hamburguesas con modificadores de precio dinámicos, combos integrados, licuados con bases personalizables, bebidas y varios.
    - **Carrito Activo (`BORRADOR`):** Agrupación inteligente por producto y modificadores, edición rápida de cantidades y cálculo reactivo de subtotal/descuentos.
-   - **Cola Lateral (`PENDIENTE_PAGO` / `PAGO_RECHAZADO`):** Minimizada por defecto; un aviso general con contador permite abrirla ante rechazos. Al enviar a cobro por QR o terminal, el carrito se libera de inmediato para atender al siguiente cliente mientras el pago se procesa en segundo plano.
+   - **Cola Lateral (`PENDIENTE_PAGO` / `PAGO_RECHAZADO`):** Minimizada por defecto; un aviso general con contador permite abrirla ante rechazos. Al enviar a cobro por QR o terminal, el carrito se libera de inmediato para atender al siguiente cliente mientras el pago se procesa en segundo plano. El efectivo se registra como pagado al confirmar el cobro, sin pasar por esta cola.
    - **Recuperación de pedidos:** Historial persistido de los últimos 3 pedidos enviados a cobrar, incluidos rechazados y cancelados. Se pueden recuperar como un nuevo borrador editable, conservando cantidades y extras.
 
 2. **Facturación B/A + Offline**
    - Emisión de **Factura B** (Consumidor Final) y **Factura A** (Responsable Inscripto con validación matemática de CUIT ARCA mediante Módulo 11).
    - Modo de contingencia offline con almacenamiento local de comprobantes en estado `PENDIENTE_ENVIO_ARCA` y sincronización en un clic con CAE oficial al restablecer internet.
    - Previsualización e impresión de ticket fiscal térmico (80mm) y formato A4.
-
-3. **Celular Dueño**
-   - Dashboard reactivo optimizado para vista móvil (con marco simulado de smartphone o expandido).
-   - Métricas en tiempo real: recaudación del día, tickets cobrados, ticket promedio, desglose por medio de pago (Efectivo, QR, Tarjeta) y registro cronológico de operaciones.
 
 ---
 
@@ -30,12 +26,22 @@ Desarrollado con **React 19**, **TypeScript**, **Vite**, **Tailwind CSS v4**, **
 | Atajo | Función | Comportamiento |
 | :--- | :--- | :--- |
 | **`F2`** | Enfocar Buscador | Enfoca y selecciona el texto del input de búsqueda / lector de barras. |
-| **`+`** / **`-`** | Cantidad | Modifica la cantidad del último ítem añadido al carrito (solo activo fuera de inputs). |
+| **`1`–`9`** | Selección del carrito | Selecciona las primeras nueve líneas en el orden visible, sin clic (fuera de campos de entrada). |
+| **`+`** / **`-`** | Cantidad | Modifica la línea seleccionada; si no hay selección, modifica la última línea (fuera de campos de entrada). |
 | **`F8`** | Cobro General | Abre el modal de checkout para seleccionar método (QR, Tarjeta, Efectivo) y tipo de factura. |
 | **`F9`** | Efectivo Rápido | Abre el modal de pago en efectivo con Factura B y cálculo automático de vuelto. |
+| **`F6` / `F7`** | QR directo | Envía al primer/segundo QR habilitado; F7 queda inactivo si solo hay una cuenta activa. |
 | **`Esc`** | Cerrar / Cancelar | Cierra modales, paneles contextuales o simuladores sin vaciar el carrito borrador. |
 
+Las cuentas QR se habilitan y renombran desde el botón **QR** de la barra de caja. El cobro muestra selector solo cuando hay más de una cuenta habilitada; el cierre propone conciliación separada por cuenta usada.
+
+El selector inline de extras no bloquea **F2**, **F8** ni **F9**; los demás atajos de acción siguen pausados mientras está abierto. Los atajos de cobro respetan el foco y no se ejecutan mientras se escribe en un campo.
+
 > *Nota: Todas las combinaciones del sistema y del navegador (`Ctrl + +`, `Ctrl + -`, `Ctrl + R`, etc.) se respetan y no son bloqueadas.*
+
+### Temas de alta visibilidad
+
+El botón de sol/luna en la barra superior alterna entre **Claro Alta Visibilidad** (predeterminado) y **Oscuro Alta Visibilidad**. La preferencia queda guardada en `localStorage` y se mantiene al recargar; este ajuste visual no modifica ni elimina los datos operativos guardados en IndexedDB.
 
 ---
 
@@ -125,4 +131,3 @@ Al ingresar a la aplicación por primera vez (ej. en la terminal del jefe o nuev
    - `businessId: "grupo-termal"`
    - `branchId: "termas-kiosco"`
 2. Se siembran automáticamente los **123 productos del catálogo** con sus modificadores y combos en IndexedDB sin duplicación en recargas sucesivas (`F5`).
-3. Se cargan comprobantes históricos de referencia para que el panel de **Facturación** y **Celular Dueño** muestren métricas y estado en tiempo real de forma inmediata.

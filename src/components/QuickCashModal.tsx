@@ -1,8 +1,19 @@
-import React, { useState, useEffect } from "react";
-import { X, Banknote, FileText, Building2, Check, ArrowRight } from "lucide-react";
-import type { InvoiceType, FiscalCustomer } from "../types/pos";
+import React, { useState, useEffect, useMemo } from "react";
+import { X, Banknote, FileText, Building2, ArrowRight } from "lucide-react";
+import type {
+  BuzzerState,
+  FiscalCustomer,
+  InvoiceType,
+  Sale,
+} from "../types/pos";
 import { formatCurrency } from "../utils/format";
 import { formatCuit, isValidCuit, cleanCuit } from "../utils/cuit";
+import {
+  getBuzzerAvailability,
+  normalizeBuzzerNumber,
+} from "../utils/dispatchUtils";
+import { getCashPaymentSuggestions } from "../utils/cashPayment";
+import { BuzzerSelector } from "./BuzzerSelector";
 
 interface QuickCashModalProps {
   isOpen: boolean;
@@ -10,10 +21,14 @@ interface QuickCashModalProps {
   cartTotal: number;
   cartDiscount: number;
   itemCount: number;
+  requiresBuzzer: boolean;
+  activeBuzzers: BuzzerState[];
+  activeSales: Sale[];
   onConfirmQuickCash: (
     cashReceived: number,
     invoiceType: InvoiceType,
     customer?: FiscalCustomer,
+    buzzerNumber?: string,
   ) => Promise<void>;
 }
 
@@ -23,15 +38,24 @@ export const QuickCashModal: React.FC<QuickCashModalProps> = ({
   cartTotal,
   cartDiscount,
   itemCount,
+  requiresBuzzer,
+  activeBuzzers,
+  activeSales,
   onConfirmQuickCash,
 }) => {
   const [cashReceivedInput, setCashReceivedInput] = useState("");
   const [invoiceType, setInvoiceType] = useState<InvoiceType>("FACTURA_B");
   const [cuitInput, setCuitInput] = useState("");
   const [businessName, setBusinessName] = useState("");
+  const [buzzerNumber, setBuzzerNumber] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const finalTotal = Math.max(0, cartTotal - cartDiscount);
+
+  const buzzerAvailability = useMemo(
+    () => getBuzzerAvailability(activeBuzzers, activeSales),
+    [activeBuzzers, activeSales],
+  );
 
   useEffect(() => {
     if (isOpen) {
@@ -39,8 +63,20 @@ export const QuickCashModal: React.FC<QuickCashModalProps> = ({
       setInvoiceType("FACTURA_B");
       setCuitInput("");
       setBusinessName("");
+      setBuzzerNumber("");
     }
   }, [isOpen, finalTotal]);
+
+  useEffect(() => {
+    if (!isOpen || !requiresBuzzer) return;
+    setBuzzerNumber((current) => {
+      const normalized = normalizeBuzzerNumber(current);
+      if (normalized && !buzzerAvailability.occupiedNumbers.has(normalized)) {
+        return normalized;
+      }
+      return "";
+    });
+  }, [isOpen, requiresBuzzer, buzzerAvailability]);
 
   if (!isOpen) return null;
 
@@ -48,18 +84,19 @@ export const QuickCashModal: React.FC<QuickCashModalProps> = ({
   const change = Math.max(0, cashNum - finalTotal);
   const coversTotal = cashNum >= finalTotal;
 
-  // Billetes sugeridos
-  const quickBills = [
-    finalTotal,
-    Math.ceil(finalTotal / 5000) * 5000,
-    Math.ceil(finalTotal / 10000) * 10000,
-    Math.ceil(finalTotal / 20000) * 20000,
-  ].filter((v, i, a) => v >= finalTotal && a.indexOf(v) === i);
+  const quickBills = getCashPaymentSuggestions(finalTotal);
 
   const cuitClean = cleanCuit(cuitInput);
   const cuitValid = isValidCuit(cuitInput);
+  const normalizedBuzzer = normalizeBuzzerNumber(buzzerNumber);
+  const hasValidBuzzer =
+    !requiresBuzzer ||
+    buzzerNumber.trim() === "" ||
+    (Boolean(normalizedBuzzer) &&
+      !buzzerAvailability.occupiedNumbers.has(normalizedBuzzer!));
   const canConfirm =
     coversTotal &&
+    hasValidBuzzer &&
     (invoiceType !== "FACTURA_A" || (cuitValid && businessName.trim().length >= 3));
 
   const handleConfirm = async () => {
@@ -78,7 +115,12 @@ export const QuickCashModal: React.FC<QuickCashModalProps> = ({
               taxCondition: "CONSUMIDOR_FINAL",
             };
 
-      await onConfirmQuickCash(cashNum, invoiceType, customer);
+      await onConfirmQuickCash(
+        cashNum,
+        invoiceType,
+        customer,
+        requiresBuzzer ? normalizedBuzzer : undefined,
+      );
       onClose();
     } finally {
       setIsSubmitting(false);
@@ -86,9 +128,19 @@ export const QuickCashModal: React.FC<QuickCashModalProps> = ({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Enter" && canConfirm) {
+    if (e.key === "Escape") {
       e.preventDefault();
-      handleConfirm();
+      e.stopPropagation();
+      onClose();
+      return;
+    }
+    if (e.key === "Enter") {
+      e.stopPropagation();
+      const target = e.target as HTMLElement | null;
+      if (target?.tagName !== "BUTTON" && canConfirm && !isSubmitting) {
+        e.preventDefault();
+        void handleConfirm();
+      }
     }
   };
 
@@ -97,17 +149,17 @@ export const QuickCashModal: React.FC<QuickCashModalProps> = ({
       className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 select-none animate-in fade-in duration-150"
       onKeyDown={handleKeyDown}
     >
-      <div className="w-full max-w-md bg-slate-900 border border-emerald-500/50 rounded-2xl shadow-2xl overflow-hidden flex flex-col">
+      <div className="w-full max-w-md bg-slate-900 border border-blue-500/50 rounded-2xl shadow-2xl overflow-hidden flex flex-col">
         {/* Cabecera */}
-        <div className="p-4 bg-emerald-950/40 border-b border-emerald-800/40 flex items-center justify-between">
+        <div className="p-4 bg-blue-950/40 border-b border-blue-800/40 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-emerald-500/20 border border-emerald-500/50 flex items-center justify-center text-emerald-400">
+            <div className="w-8 h-8 rounded-lg bg-blue-500/20 border border-blue-500/50 flex items-center justify-center text-blue-400">
               <Banknote className="w-5 h-5" />
             </div>
             <div>
               <h2 className="text-sm font-bold text-white flex items-center gap-1.5">
                 <span>Efectivo Rápido</span>
-                <span className="font-mono text-emerald-400 bg-emerald-950 px-1.5 py-0.2 rounded border border-emerald-800 text-[10px]">
+                <span className="font-mono text-blue-300 bg-blue-950 px-1.5 py-0.2 rounded border border-blue-800 text-[10px]">
                   F9
                 </span>
               </h2>
@@ -132,12 +184,21 @@ export const QuickCashModal: React.FC<QuickCashModalProps> = ({
               Total a Pagar ({itemCount} ítems)
             </span>
           </div>
-          <span className="text-3xl font-black font-mono text-emerald-400">
+          <span className="text-3xl font-black font-mono text-blue-400">
             {formatCurrency(finalTotal)}
           </span>
         </div>
 
-        <div className="p-4 space-y-4">
+        <div className="p-4 space-y-4 max-h-[72vh] overflow-y-auto">
+          {requiresBuzzer && (
+            <BuzzerSelector
+              slots={buzzerAvailability.slots}
+              selectedBuzzer={normalizedBuzzer ?? ""}
+              onSelect={setBuzzerNumber}
+              nextAvailable={buzzerAvailability.nextAvailable}
+            />
+          )}
+
           {/* Selector de Comprobante Rápido */}
           <div>
             <label className="text-[11px] font-semibold text-slate-300 block mb-1.5">
@@ -149,11 +210,11 @@ export const QuickCashModal: React.FC<QuickCashModalProps> = ({
                 onClick={() => setInvoiceType("FACTURA_B")}
                 className={`py-2 px-3 rounded-lg border text-left flex items-center gap-2 transition-all ${
                   invoiceType === "FACTURA_B"
-                    ? "bg-emerald-950/50 border-emerald-500 text-white font-bold ring-1 ring-emerald-500"
+                    ? "bg-blue-950/50 border-blue-500 text-white font-bold ring-1 ring-blue-500"
                     : "bg-slate-950 border-slate-800 text-slate-400 hover:bg-slate-850"
                 }`}
               >
-                <FileText className="w-4 h-4 text-emerald-400 shrink-0" />
+                <FileText className="w-4 h-4 text-blue-400 shrink-0" />
                 <span className="text-xs">Factura B (Consumidor Final)</span>
               </button>
 
@@ -185,7 +246,7 @@ export const QuickCashModal: React.FC<QuickCashModalProps> = ({
                   onChange={(e) => setCuitInput(formatCuit(e.target.value))}
                   placeholder="30-71123456-6"
                   maxLength={13}
-                  className="w-full px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs font-mono text-white focus:outline-none focus:border-blue-500"
+                  className="w-full px-3 py-1.5 bg-slate-900 border border-slate-600 rounded-lg text-xs font-mono text-white focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/50"
                 />
               </div>
               <div>
@@ -197,7 +258,7 @@ export const QuickCashModal: React.FC<QuickCashModalProps> = ({
                   value={businessName}
                   onChange={(e) => setBusinessName(e.target.value)}
                   placeholder="Empresa S.A."
-                  className="w-full px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white focus:outline-none focus:border-blue-500"
+                  className="w-full px-3 py-1.5 bg-slate-900 border border-slate-600 rounded-lg text-xs text-white focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/50"
                 />
               </div>
             </div>
@@ -214,11 +275,11 @@ export const QuickCashModal: React.FC<QuickCashModalProps> = ({
               </span>
               <input
                 type="number"
-                step="500"
+                step="100"
                 autoFocus
                 value={cashReceivedInput}
                 onChange={(e) => setCashReceivedInput(e.target.value)}
-                className="w-full pl-8 pr-3 py-2 bg-slate-950 border border-emerald-500/80 rounded-lg text-xl font-mono font-black text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="w-full pl-8 pr-3 py-2 bg-slate-950 border border-blue-500/80 rounded-lg text-xl font-mono font-black text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>
           </div>
@@ -231,7 +292,7 @@ export const QuickCashModal: React.FC<QuickCashModalProps> = ({
                 key={b}
                 type="button"
                 onClick={() => setCashReceivedInput(b.toString())}
-                className="px-2.5 py-1 rounded bg-slate-800 border border-slate-700 hover:border-emerald-500 text-xs font-mono text-emerald-300 transition-colors"
+                className="px-2.5 py-1 rounded bg-slate-800 border border-slate-700 hover:border-blue-500 text-xs font-mono text-blue-300 transition-colors"
               >
                 {formatCurrency(b)}
               </button>
@@ -242,7 +303,7 @@ export const QuickCashModal: React.FC<QuickCashModalProps> = ({
           <div
             className={`p-3 rounded-xl border flex items-center justify-between font-mono ${
               coversTotal
-                ? "bg-emerald-950/60 border-emerald-600 text-emerald-300"
+                ? "bg-blue-950/60 border-blue-600 text-blue-300"
                 : "bg-rose-950/60 border-rose-600 text-rose-300"
             }`}
           >
@@ -271,7 +332,7 @@ export const QuickCashModal: React.FC<QuickCashModalProps> = ({
             type="button"
             disabled={!canConfirm || isSubmitting}
             onClick={handleConfirm}
-            className="px-5 py-2.5 rounded-lg text-xs font-bold text-slate-950 bg-emerald-400 hover:bg-emerald-300 active:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed shadow-lg shadow-emerald-950 flex items-center gap-2 transition-all"
+            className="min-h-11 px-5 py-2.5 rounded-lg text-xs font-bold text-white bg-blue-600 hover:bg-blue-500 active:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed shadow-lg shadow-blue-950 flex items-center gap-2 transition-all"
           >
             <span>Cobrar e Imprimir Comprobante</span>
             <ArrowRight className="w-4 h-4 stroke-[2.5]" />

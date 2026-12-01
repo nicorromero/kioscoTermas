@@ -1,6 +1,6 @@
 // ─── Zustand Store – POS Kiosco Termas ───────────────────────────────────────
 // Maneja: catálogo, carrito (BORRADOR), cola de ventas (0 ms bloqueo),
-// comprobantes fiscales (Factura B / A), estado offline y métricas para el dueño.
+// comprobantes fiscales (Factura B / A) y estado offline.
 
 import { create } from "zustand";
 import { subscribeWithSelector } from "zustand/middleware";
@@ -29,7 +29,6 @@ import type {
 import { seedProducts } from "../data/seedProducts";
 import {
   ensureSeedProducts,
-  ensureSeedInvoices,
   getProducts,
   getSale,
   putSale,
@@ -67,8 +66,15 @@ import {
   getQrAccounts,
   putQrAccounts,
 } from "../db/indexedDb";
-import { buildDispatchJobs } from "../utils/dispatchUtils";
-import { sendPrintJob } from "../services/printerBridge";
+import {
+  MAX_BUZZER_NUMBER,
+  MIN_BUZZER_NUMBER,
+  buildDispatchJobs,
+  getBuzzerAvailability,
+  normalizeBuzzerNumber,
+  requiresPreparation,
+} from "../utils/dispatchUtils";
+import { isLocalPrinterEnabled, sendPrintJob } from "../services/printerBridge";
 import {
   cloneProductData,
   normalizeProductDraft,
@@ -196,6 +202,7 @@ export interface PosState {
   // ── Operadores, QR, llamadores e impresión ──
   activeOperator: string;
   qrAccounts: QrAccountConfig[];
+  saveQrAccounts: (accounts: QrAccountConfig[]) => Promise<void>;
   activeBuzzers: BuzzerState[];
   printJobs: PrintJob[];
 
@@ -243,7 +250,8 @@ export interface PosState {
     cashReceived: number,
     invoiceType?: InvoiceType,
     customer?: FiscalCustomer,
-  ) => Promise<void>;
+    saleToSettle?: Sale,
+  ) => Promise<Sale | undefined>;
 
   setActiveOperator: (operator: string) => void;
   assignNextBuzzer: (saleId: string, ticketNumber: string) => Promise<BuzzerState | null>;
@@ -354,9 +362,8 @@ export const usePosStore = create<PosState>()(
       const branch = branchId ?? get().branchId;
 
       try {
-        // 1. Asegurar catálogo y comprobantes iniciales
+        // 1. Asegurar catálogo inicial (sin sembrar ventas/facturas demo en caja limpia)
         await ensureSeedProducts(biz, branch);
-        await ensureSeedInvoices(biz, branch);
 
         // 2. Cargar catálogo
         const products = await getProducts(biz, branch);
@@ -653,6 +660,7 @@ export const usePosStore = create<PosState>()(
             unitFinalPrice,
             qty: 1,
             subtotal: unitFinalPrice,
+            requiresPrep: requiresPreparation(product),
           };
           newCart = [...state.cart, item];
         }
@@ -767,6 +775,7 @@ export const usePosStore = create<PosState>()(
                   selectedModifiers: newModifiers,
                   unitFinalPrice: newUnitFinalPrice,
                   subtotal: i.qty * newUnitFinalPrice,
+                  requiresPrep: requiresPreparation(product),
                 }
               : i,
           );
@@ -841,8 +850,28 @@ export const usePosStore = create<PosState>()(
         activeShift,
         activeOperator,
         qrAccounts,
+        activeBuzzers,
+        queue,
       } = get();
       if (cart.length === 0) throw new Error("El carrito está vacío");
+      if (!activeShift) {
+        throw new Error("Abrí un turno antes de cobrar");
+      }
+
+      let resolvedBuzzer: string | undefined;
+      if (buzzerNumber !== undefined && buzzerNumber.trim() !== "") {
+        const normalized = normalizeBuzzerNumber(buzzerNumber);
+        if (!normalized) {
+          throw new Error(
+            "El número de llamador debe ser válido del 1 al 20",
+          );
+        }
+        const availability = getBuzzerAvailability(activeBuzzers, queue);
+        if (availability.occupiedNumbers.has(normalized)) {
+          throw new Error(`El llamador #${normalized} ya está ocupado`);
+        }
+        resolvedBuzzer = normalized;
+      }
 
       const timestamp = now();
       const total = Math.max(0, cartTotal - cartDiscount);
@@ -851,17 +880,19 @@ export const usePosStore = create<PosState>()(
         throw new Error("El descuento no puede superar el subtotal");
       }
 
+      const cashReceivedForSale =
+        paymentMethod === "EFECTIVO" ? cashReceived ?? total : undefined;
       if (
-        paymentMethod === "EFECTIVO" &&
-        cashReceived !== undefined &&
-        (!Number.isFinite(cashReceived) || cashReceived < total)
+        cashReceivedForSale !== undefined &&
+        (!Number.isFinite(cashReceivedForSale) ||
+          cashReceivedForSale < total)
       ) {
         throw new Error("El monto recibido no cubre el total");
       }
 
       const change =
-        paymentMethod === "EFECTIVO" && cashReceived !== undefined
-          ? Math.max(0, cashReceived - total)
+        cashReceivedForSale !== undefined
+          ? Math.max(0, cashReceivedForSale - total)
           : undefined;
 
       const resolvedCustomer: FiscalCustomer =
@@ -870,12 +901,20 @@ export const usePosStore = create<PosState>()(
           : { businessName: "Responsable Inscripto", taxCondition: "RESPONSABLE_INSCRIPTO" });
 
       const saleId = draftId;
-      const qrAccount =
-        qrAccountId && qrAccountId.length > 0
-          ? qrAccounts.find((account) => account.id === qrAccountId)
-          : paymentMethod === "QR"
-            ? qrAccounts.find((account) => account.id === "QR_1")
-            : undefined;
+      const availableQrAccounts = qrAccounts.filter(
+        (account) =>
+          account.enabled &&
+          account.businessId === businessId &&
+          account.branchId === branchId,
+      );
+      const qrAccount = paymentMethod === "QR"
+        ? availableQrAccounts.find((account) =>
+            qrAccountId ? account.id === qrAccountId : true,
+          )
+        : undefined;
+      if (paymentMethod === "QR" && !qrAccount) {
+        throw new Error("Habilitá una cuenta QR antes de cobrar por QR");
+      }
 
       const sale: Sale = {
         id: saleId,
@@ -888,8 +927,7 @@ export const usePosStore = create<PosState>()(
         subtotal: cartTotal,
         discount: cartDiscount,
         total,
-        cashReceived:
-          paymentMethod === "EFECTIVO" ? cashReceived : undefined,
+        cashReceived: cashReceivedForSale,
         change,
         notes,
         createdAt: timestamp,
@@ -899,8 +937,18 @@ export const usePosStore = create<PosState>()(
         qrAccountId: qrAccount?.id,
         qrAccountLabel: qrAccount?.label,
         operatedBy: activeOperator,
-        buzzerNumber: buzzerNumber?.trim() || undefined,
+        buzzerNumber: resolvedBuzzer,
       };
+
+      const reservedBuzzer: BuzzerState | null = resolvedBuzzer
+        ? {
+            number: resolvedBuzzer,
+            saleId,
+            ticketNumber: saleId.replace(/\D/g, "").slice(-6).padStart(6, "0") || saleId.slice(-6).toUpperCase(),
+            assignedAt: timestamp,
+          }
+        : null;
+      const isImmediateCashSale = paymentMethod === "EFECTIVO";
 
       // 1. Vaciar carrito INMEDIATAMENTE (0 ms de bloqueo para el operador)
       set((state) => ({
@@ -909,15 +957,22 @@ export const usePosStore = create<PosState>()(
         cartDiscount: 0,
         selectedLineKey: null,
         draftId: generateSaleId(),
-        queue: [...state.queue, sale],
-        paymentHistory: updateRecentPaymentHistory(state.paymentHistory, sale),
+        queue: isImmediateCashSale ? state.queue : [...state.queue, sale],
+        paymentHistory: isImmediateCashSale
+          ? state.paymentHistory
+          : updateRecentPaymentHistory(state.paymentHistory, sale),
+        activeBuzzers: reservedBuzzer && !isImmediateCashSale
+          ? [
+              ...state.activeBuzzers.filter((entry) => entry.number !== reservedBuzzer.number),
+              reservedBuzzer,
+            ]
+          : state.activeBuzzers,
       }));
 
       // Resolve the IndexedDB shift after the synchronous UI update.
-      const persistedOpenShift = await getOpenCashShift(businessId, branchId);
       const attributedSale: Sale = {
         ...sale,
-        shiftId: persistedOpenShift?.id ?? sale.shiftId,
+        shiftId: activeShift.id,
       };
       if (attributedSale.shiftId !== sale.shiftId) {
         set((state) => ({
@@ -931,9 +986,27 @@ export const usePosStore = create<PosState>()(
         }));
       }
 
+      if (isImmediateCashSale) {
+        if (cashReceivedForSale === undefined) {
+          throw new Error("El cobro en efectivo requiere un monto recibido");
+        }
+        const paidSale = await get().recordCashPayment(
+          saleId,
+          cashReceivedForSale,
+          invoiceType,
+          customer,
+          attributedSale,
+        );
+        if (!paidSale) {
+          throw new Error("No se pudo registrar el cobro en efectivo");
+        }
+        return paidSale;
+      }
+
       await Promise.all([
         putSale(attributedSale),
         addPaymentHistory(attributedSale),
+        ...(reservedBuzzer ? [putActiveBuzzer(reservedBuzzer)] : []),
       ]);
 
       return attributedSale;
@@ -945,6 +1018,13 @@ export const usePosStore = create<PosState>()(
 
       const existing = (await getSale(saleId)) || get().queue.find((s) => s.id === saleId);
       if (!existing || existing.status === "PAGADA") return;
+      const activeShift = await getOpenCashShift(
+        existing.businessId,
+        existing.branchId,
+      );
+      if (!activeShift) {
+        throw new Error("Abrí un turno antes de confirmar el cobro");
+      }
 
       const invoiceType: InvoiceType = existing.invoiceType || "FACTURA_B";
       const invoiceNumber =
@@ -1100,9 +1180,14 @@ export const usePosStore = create<PosState>()(
         existing.businessId,
         existing.branchId,
       );
+      if (!activeShift) {
+        throw new Error("Abrí un turno antes de reintentar o cambiar el cobro");
+      }
       const updatedSale: Sale = {
         ...existing,
-        shiftId: existing.shiftId ?? activeShift?.id,
+        shiftId: existing.shiftId && existing.shiftId !== activeShift.id
+          ? existing.shiftId
+          : activeShift.id,
         status: "PENDIENTE_PAGO",
         paymentMethod,
         updatedAt: timestamp,
@@ -1134,9 +1219,14 @@ export const usePosStore = create<PosState>()(
         existing.businessId,
         existing.branchId,
       );
+      if (!activeShift) {
+        throw new Error("Abrí un turno antes de reintentar o cambiar el cobro");
+      }
       const updatedSale = {
         ...existing,
-        shiftId: existing.shiftId ?? activeShift?.id,
+        shiftId: existing.shiftId && existing.shiftId !== activeShift.id
+          ? existing.shiftId
+          : activeShift.id,
         paymentMethod,
         updatedAt: timestamp,
       };
@@ -1176,6 +1266,7 @@ export const usePosStore = create<PosState>()(
         cancelledBy: details?.cancelledBy,
         cancellationReason: details?.cancellationReason,
       };
+      const releasedBuzzer = normalizeBuzzerNumber(existing.buzzerNumber);
       set((state) => ({
         queue: state.queue.filter((s) => s.id !== saleId),
         completedSales: [
@@ -1186,11 +1277,15 @@ export const usePosStore = create<PosState>()(
           state.paymentHistory,
           updatedSale,
         ),
+        activeBuzzers: releasedBuzzer
+          ? state.activeBuzzers.filter((buzzer) => buzzer.number !== releasedBuzzer)
+          : state.activeBuzzers,
       }));
 
       await Promise.all([
         putSale(updatedSale),
         updatePaymentHistory(updatedSale),
+        ...(releasedBuzzer ? [deleteActiveBuzzer(releasedBuzzer)] : []),
       ]);
     },
 
@@ -1199,12 +1294,27 @@ export const usePosStore = create<PosState>()(
       cashReceived,
       invoiceType = "FACTURA_B",
       customer,
+      saleToSettle,
     ) => {
       const timestamp = now();
       const { isOffline } = get();
 
-      const existing = (await getSale(saleId)) || get().queue.find((s) => s.id === saleId);
-      if (!existing || existing.status === "PAGADA") return;
+      if (saleToSettle && saleToSettle.id !== saleId) {
+        throw new Error("La venta a liquidar no coincide con el identificador");
+      }
+      const existing =
+        saleToSettle ??
+        (await getSale(saleId)) ??
+        get().queue.find((sale) => sale.id === saleId);
+      if (!existing) return undefined;
+      if (existing.status === "PAGADA") return existing;
+      const activeShift = await getOpenCashShift(
+        existing.businessId,
+        existing.branchId,
+      );
+      if (!activeShift) {
+        throw new Error("Abrí un turno antes de registrar el cobro en efectivo");
+      }
 
       if (!Number.isFinite(cashReceived) || cashReceived < existing.total) {
         throw new Error("El monto recibido no cubre el total");
@@ -1295,7 +1405,7 @@ export const usePosStore = create<PosState>()(
         queue: state.queue.filter((s) => s.id !== saleId),
         completedSales: [persistedSale, ...state.completedSales.filter((s) => s.id !== saleId)],
         invoices: [invoice, ...state.invoices.filter((i) => i.saleId !== saleId)],
-        paymentHistory: replacePaymentHistoryEntry(
+        paymentHistory: updateRecentPaymentHistory(
           state.paymentHistory,
           persistedSale,
         ),
@@ -1310,8 +1420,9 @@ export const usePosStore = create<PosState>()(
 
       await Promise.all([
         putInvoice(invoice),
-        updatePaymentHistory(persistedSale),
+        addPaymentHistory(persistedSale),
       ]);
+      return persistedSale;
     },
 
     /* ════════════════════════════════════════════════════════════════════════
@@ -1439,28 +1550,21 @@ export const usePosStore = create<PosState>()(
     },
 
     assignNextBuzzer: async (saleId, ticketNumber) => {
-      const { activeBuzzers } = get();
-      const used = activeBuzzers.filter((buzzer) => !buzzer.releasedAt);
-      let number: string | null = null;
-      for (let index = 1; index <= 50; index += 1) {
-        const candidate = String(index).padStart(2, "0");
-        if (!used.some((buzzer) => buzzer.number === candidate)) {
-          number = candidate;
-          break;
-        }
-      }
+      const { activeBuzzers, queue } = get();
+      const number = getBuzzerAvailability(activeBuzzers, queue).nextAvailable;
       if (!number) return null;
       return get().assignBuzzer(number, saleId, ticketNumber);
     },
 
     assignBuzzer: async (number, saleId, ticketNumber) => {
-      const normalized = number.trim().padStart(2, "0");
-      const numeric = Number(normalized);
-      if (!/^\d{1,2}$/.test(normalized) || numeric < 1 || numeric > 50) {
-        throw new Error("El llamador debe estar entre 01 y 50");
+      const normalized = normalizeBuzzerNumber(number);
+      if (!normalized) {
+        throw new Error(
+          `El llamador debe estar entre ${MIN_BUZZER_NUMBER} y ${MAX_BUZZER_NUMBER}`,
+        );
       }
-      const { activeBuzzers } = get();
-      if (activeBuzzers.some((buzzer) => buzzer.number === normalized && !buzzer.releasedAt)) {
+      const { activeBuzzers, queue } = get();
+      if (getBuzzerAvailability(activeBuzzers, queue).occupiedNumbers.has(normalized)) {
         throw new Error(`El llamador ${normalized} ya está en uso`);
       }
       const buzzer: BuzzerState = {
@@ -1480,13 +1584,39 @@ export const usePosStore = create<PosState>()(
     },
 
     releaseBuzzer: async (buzzerNumber) => {
-      const normalized = buzzerNumber.trim();
+      const normalized = normalizeBuzzerNumber(buzzerNumber) ?? buzzerNumber.trim();
       await deleteActiveBuzzer(normalized);
       set((state) => ({
         activeBuzzers: state.activeBuzzers.filter(
           (buzzer) => buzzer.number !== normalized,
         ),
       }));
+    },
+
+    saveQrAccounts: async (accounts) => {
+      const { businessId, branchId } = get();
+      if (accounts.length === 0 || !accounts.some((account) => account.enabled)) {
+        throw new Error("Dejá al menos una cuenta QR habilitada");
+      }
+      const accountIds = new Set<string>();
+      for (const account of accounts) {
+        if (!account.id.trim() || accountIds.has(account.id)) {
+          throw new Error("Cada cuenta QR debe tener un identificador único");
+        }
+        accountIds.add(account.id);
+        if (!account.label.trim()) {
+          throw new Error("Cada cuenta QR requiere un nombre visible");
+        }
+        if (account.businessId !== businessId || account.branchId !== branchId) {
+          throw new Error("La cuenta QR no pertenece a esta sucursal");
+        }
+      }
+      const normalizedAccounts = accounts.map((account) => ({
+        ...account,
+        label: account.label.trim(),
+      }));
+      await putQrAccounts(normalizedAccounts);
+      set({ qrAccounts: normalizedAccounts });
     },
 
     enqueuePrintJobs: async (jobs) => {
@@ -1499,16 +1629,6 @@ export const usePosStore = create<PosState>()(
           ),
         ],
       }));
-      for (const job of jobs) {
-        void sendPrintJob(job)
-          .then(() => get().markPrintJobSuccess(job.id))
-          .catch((error: unknown) =>
-            get().markPrintJobFailed(
-              job.id,
-              error instanceof Error ? error.message : "Fallo de impresión",
-            ),
-          );
-      }
     },
 
     markPrintJobSuccess: async (jobId) => {
@@ -1548,6 +1668,22 @@ export const usePosStore = create<PosState>()(
     retryPrintJob: async (jobId) => {
       const existing = get().printJobs.find((job) => job.id === jobId);
       if (!existing) return;
+      if (!isLocalPrinterEnabled()) {
+        const disabled: PrintJob = {
+          ...existing,
+          status: "QUEUED",
+          attempts: existing.attempts,
+          lastError: "Impresora local deshabilitada. Imprimí bajo demanda desde el navegador.",
+          updatedAt: now(),
+        };
+        await putPrintJob(disabled);
+        set((state) => ({
+          printJobs: state.printJobs.map((job) =>
+            job.id === jobId ? disabled : job,
+          ),
+        }));
+        return;
+      }
       const updated: PrintJob = {
         ...existing,
         status: "QUEUED",
@@ -1577,6 +1713,18 @@ export const usePosStore = create<PosState>()(
       if (!sale) return;
       const dispatch = buildDispatchJobs(sale, get().products, get().activeBuzzers);
       await get().enqueuePrintJobs(dispatch.jobs);
+      if (isLocalPrinterEnabled()) {
+        for (const job of dispatch.jobs) {
+          void sendPrintJob(job)
+            .then(() => get().markPrintJobSuccess(job.id))
+            .catch((error: unknown) =>
+              get().markPrintJobFailed(
+                job.id,
+                error instanceof Error ? error.message : "Fallo de impresión",
+              ),
+            );
+        }
+      }
     },
 
     /* ════════════════════════════════════════════════════════════════════════
@@ -1675,59 +1823,6 @@ export const usePosStore = create<PosState>()(
   })),
 );
 
-if (typeof BroadcastChannel !== "undefined") {
-  const syncChannel = new BroadcastChannel("kiosco-termas-sync");
-  let applyingRemoteState = false;
-
-  syncChannel.onmessage = (event: MessageEvent) => {
-    const payload = event.data as {
-      cart?: CartItem[];
-      cartTotal?: number;
-      cartDiscount?: number;
-      selectedLineKey?: string | null;
-      queue?: Sale[];
-      completedSales?: Sale[];
-      activeOperator?: string;
-      activeBuzzers?: BuzzerState[];
-      printJobs?: PrintJob[];
-      qrAccounts?: QrAccountConfig[];
-    };
-    applyingRemoteState = true;
-    usePosStore.setState({
-      ...(payload.cart ? { cart: payload.cart } : {}),
-      ...(payload.cartTotal !== undefined ? { cartTotal: payload.cartTotal } : {}),
-      ...(payload.cartDiscount !== undefined ? { cartDiscount: payload.cartDiscount } : {}),
-      ...(payload.selectedLineKey !== undefined
-        ? { selectedLineKey: payload.selectedLineKey }
-        : {}),
-      ...(payload.queue ? { queue: payload.queue } : {}),
-      ...(payload.completedSales ? { completedSales: payload.completedSales } : {}),
-      ...(payload.activeOperator ? { activeOperator: payload.activeOperator } : {}),
-      ...(payload.activeBuzzers ? { activeBuzzers: payload.activeBuzzers } : {}),
-      ...(payload.printJobs ? { printJobs: payload.printJobs } : {}),
-      ...(payload.qrAccounts ? { qrAccounts: payload.qrAccounts } : {}),
-    });
-    queueMicrotask(() => {
-      applyingRemoteState = false;
-    });
-  };
-
-  usePosStore.subscribe((state) => {
-    if (applyingRemoteState) return;
-    syncChannel.postMessage({
-      cart: state.cart,
-      cartTotal: state.cartTotal,
-      cartDiscount: state.cartDiscount,
-      selectedLineKey: state.selectedLineKey,
-      queue: state.queue,
-      completedSales: state.completedSales,
-      activeOperator: state.activeOperator,
-      activeBuzzers: state.activeBuzzers,
-      printJobs: state.printJobs,
-      qrAccounts: state.qrAccounts,
-    });
-  });
-}
 
 /* ══════════════════════════════════════════════════════════════════════════════
    Selectores derivados optimizados

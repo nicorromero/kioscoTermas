@@ -105,6 +105,8 @@ export interface CartItem {
   qty: number;
   /** subtotal = unitFinalPrice × qty */
   subtotal: number;
+  /** Si true, el ítem requiere preparación y asignación de llamador */
+  requiresPrep?: boolean;
 }
 
 /* ── Comprobantes Fiscales & Datos de Facturación ───────────────────────────── */

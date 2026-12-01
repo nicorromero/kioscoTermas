@@ -112,7 +112,7 @@ const sandwiches: Product[] = [
     { id: "mod-wrap-cheddar", name: "+ Cheddar", priceDelta: 1_500, group: "extras-wrap" },
     { id: "mod-wrap-bacon",   name: "+ Bacon",   priceDelta: 2_500, group: "extras-wrap" },
   ], colorTag: "#059669" }),
-];
+].map((product) => ({ ...product, requiresPrep: true }));
 
 /* ══════════════════════════════════════════════════════════════════════════════
    🥤  LICUADOS  (~15)
@@ -134,7 +134,7 @@ const licuados: Product[] = [
   p({ id: "lic-sandia",       name: "Licuado de Sandía",               shortName: "Lic Sandía",    category: "Licuados", basePrice: 6_000, modifiers: modLicuadoExtras, colorTag: "#F87171" }),
   p({ id: "lic-naranja-ban",  name: "Licuado de Naranja y Banana",     shortName: "Nara+Bana",     category: "Licuados", basePrice: 6_500, modifiers: modLicuadoExtras, colorTag: "#FB923C" }),
   p({ id: "lic-pera",         name: "Licuado de Pera",                 shortName: "Lic Pera",      category: "Licuados", basePrice: 6_000, modifiers: modLicuadoExtras, colorTag: "#BEF264" }),
-];
+].map((product) => ({ ...product, requiresPrep: true }));
 
 /* ══════════════════════════════════════════════════════════════════════════════
    🥤  BEBIDAS  (~35)
@@ -297,13 +297,16 @@ const combos: Product[] = [
   }),
   p({
     id: "combo-merienda", name: "Combo Merienda", shortName: "C Merienda",
-    category: "Combos", basePrice: 7_000, isCombo: true, colorTag: "#D946EF",
+    category: "Combos", basePrice: 7_000, isCombo: true, requiresPrep: false, colorTag: "#D946EF",
     comboIncludes: [
       { productId: "beb-cafeleche",   qty: 1, label: "Café con Leche" },
       { productId: "var-medialuna",   qty: 3, label: "Medialuna x3" },
     ],
   }),
-];
+].map((product) => ({
+  ...product,
+  requiresPrep: product.requiresPrep ?? true,
+}));
 
 /* ══════════════════════════════════════════════════════════════════════════════
    🛍️  VARIOS  (~38)

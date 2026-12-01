@@ -1,6 +1,6 @@
 # Playbook: cambios de UI y flujo de caja
 
-Usalo para cambios en catálogo, carrito, modificadores, cobro, cola, facturación visible o vista móvil del dueño.
+Usalo para cambios en catálogo, carrito, modificadores, cobro, cola, facturación visible, conciliación o impresión bajo demanda.
 
 ## Antes de editar
 

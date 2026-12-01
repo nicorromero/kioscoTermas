@@ -5,7 +5,7 @@ import { isValidCuit, formatCuit, cleanCuit } from "./src/utils/cuit";
 import type { SelectedModifier } from "./src/types/pos";
 
 async function runEtapa3Tests() {
-  console.log("=== INICIANDO VERIFICACIÓN SISTEMA POS + FACTURACIÓN B/A + OFFLINE + DUEÑO ===");
+  console.log("=== INICIANDO VERIFICACIÓN SISTEMA POS + FACTURACIÓN B/A + OFFLINE ===");
 
   // 1. Validar Algoritmo Oficial de CUIT (Módulo 11)
   console.log("\n1. Probando validación de CUIT argentino (ARCA)...");
@@ -21,8 +21,8 @@ async function runEtapa3Tests() {
   }
   console.log("✓ Validación de CUIT argentino 100% precisa.");
 
-  // 2. Hidratación inicial desde IndexedDB
-  console.log("\n2. Probando hidratación y carga de seed en IndexedDB...");
+  // 2. Hidratación inicial desde IndexedDB (caja limpia, sin ventas/facturas demo sembradas)
+  console.log("\n2. Probando hidratación limpia y carga de catálogo en IndexedDB...");
   await usePosStore.getState().hydrate("grupo-termal", "termas-kiosco");
   let state = usePosStore.getState();
 
@@ -31,10 +31,17 @@ async function runEtapa3Tests() {
   console.log(`- Comprobantes hidratados: ${state.invoices.length}`);
   console.log(`- Ventas cerradas hidratadas: ${state.completedSales.length}`);
 
-  if (state.invoices.length === 0 || state.completedSales.length === 0) {
-    throw new Error("No se hidrataron los comprobantes o ventas históricas de IndexedDB");
+  if (state.products.length === 0) {
+    throw new Error("No se hidrató el catálogo de productos desde IndexedDB");
   }
-  console.log("✓ Hidratación de catálogo, comprobantes y ventas verificada.");
+  if (state.invoices.length !== 0 || state.completedSales.length !== 0) {
+    throw new Error("Una caja limpia no debe arrancar con ventas o comprobantes demo sembrados");
+  }
+  console.log("✓ Arranque limpio de caja verificado.");
+  await usePosStore.getState().openShift({
+    cashierName: "Cajero Offline",
+    openingCash: 5000,
+  });
 
   // 3. Probar persistencia del Modo Offline (F5 simulation)
   console.log("\n3. Probando persistencia del toggle Offline...");
@@ -98,13 +105,18 @@ async function runEtapa3Tests() {
     { businessName: "Consumidor Final", taxCondition: "CONSUMIDOR_FINAL" },
     20000 // paga con 20.000 para total de 10.000
   );
-  await usePosStore.getState().recordCashPayment(quickSale.id, 20000, "FACTURA_B");
 
   state = usePosStore.getState();
   const quickInvoice = state.invoices.find((i) => i.saleId === quickSale.id)!;
   console.log(`- Factura B emitida: N°=${quickInvoice.invoiceNumber}, total=${quickInvoice.total}, recibido=${quickInvoice.cashReceived}, vuelto=${quickInvoice.change}`);
   if (quickInvoice.change !== 10000 || quickInvoice.total !== 10000 || quickInvoice.paymentMethod !== "EFECTIVO") {
     throw new Error("Error en cálculo de vuelto o totales de Factura B en efectivo");
+  }
+  if (
+    state.queue.some((sale) => sale.id === quickSale.id) ||
+    quickSale.status !== "PAGADA"
+  ) {
+    throw new Error("El cobro rápido en efectivo no debe pasar por la cola de espera");
   }
   console.log("✓ Efectivo rápido F9 ejecutado con Factura B y vuelto exacto.");
 
@@ -132,18 +144,17 @@ async function runEtapa3Tests() {
   }
   console.log("✓ Factura A con IVA discriminado y CUIT verificada.");
 
-  // 8. Verificación de Métricas en Vista Celular Dueño
-  console.log("\n8. Probando cálculos de métricas para Celular Dueño...");
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const todaySales = state.completedSales.filter((s) => s.status === "PAGADA" && s.createdAt >= today.toISOString());
-  const totalRev = todaySales.reduce((sum, s) => sum + s.total, 0);
-  console.log(`- Tickets cerrados hoy: ${todaySales.length}`);
-  console.log(`- Recaudación total calculada: $${totalRev}`);
-  if (todaySales.length < 3 || totalRev <= 0) {
-    throw new Error("Métricas de ventas para el celular del dueño inconsistentes");
+  // 8. Verificar persistencia local tras una recarga (F5)
+  console.log("\n8. Probando persistencia local de ventas y comprobantes tras F5...");
+  await usePosStore.getState().hydrate("grupo-termal", "termas-kiosco");
+  const rehydratedState = usePosStore.getState();
+  if (
+    rehydratedState.invoices.length !== 3 ||
+    rehydratedState.completedSales.length !== 3
+  ) {
+    throw new Error("Las ventas o comprobantes reales no persistieron tras la re-hidratación (F5)");
   }
-  console.log("✓ Métricas para el dueño operando reactivamente.");
+  console.log("✓ Ventas y comprobantes persistidos localmente tras F5.");
 
   console.log("\n=======================================================");
   console.log(" TODOS LOS REQUERIMIENTOS FUERON VERIFICADOS CON ÉXITO ");

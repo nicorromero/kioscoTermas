@@ -13,6 +13,16 @@ const DEFAULT_ENDPOINT =
     ? window.localStorage.getItem("kioscoTermas:printerEndpoint")
     : null) || "http://localhost:9100/print";
 
+export function isLocalPrinterEnabled(): boolean {
+  if (typeof window === "undefined") return false;
+  return window.localStorage.getItem("kioscoTermas:printerEnabled") === "true";
+}
+
+export function setLocalPrinterEnabled(enabled: boolean): void {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem("kioscoTermas:printerEnabled", enabled ? "true" : "false");
+}
+
 export async function probePrinterBridge(
   endpoint = DEFAULT_ENDPOINT,
 ): Promise<PrinterBridgeStatus> {

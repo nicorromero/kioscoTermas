@@ -324,7 +324,7 @@ export function CashCloseTicket({
               <option value="58">58 mm</option>
             </select>
           </label>
-          <button type="button" onClick={() => window.print()} className="flex items-center gap-1.5 rounded-lg bg-emerald-400 px-2.5 py-1.5 text-xs font-bold text-slate-950 hover:bg-emerald-300">
+          <button type="button" onClick={() => window.print()} className="flex min-h-10 items-center gap-1.5 rounded-lg bg-blue-600 px-2.5 py-1.5 text-xs font-bold text-white hover:bg-blue-500">
             <Printer className="h-3.5 w-3.5" /> Imprimir ticket
           </button>
           <button type="button" onClick={copySummary} className="flex items-center gap-1.5 rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs text-slate-100 hover:border-emerald-600">
