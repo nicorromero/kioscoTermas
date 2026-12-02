@@ -245,8 +245,8 @@ ${activeInvoice.fiscalStatus === "AUTORIZADO" ? `CAE: ${activeInvoice.cae}\nVTO 
                     <p className="text-[10px] text-slate-400">Consumidor Final</p>
                   </div>
                 </div>
-                <span                 className="text-[10px] font-mono px-2 py-0.5 rounded bg-blue-950 text-blue-300 border border-blue-800">
-                  Por Defecto (F9)
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-blue-950 text-blue-300 border border-blue-800">
+                  Por Defecto (F8)
                 </span>
               </div>
               <ul className="text-[11px] text-slate-300 space-y-1 mb-2.5">

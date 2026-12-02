@@ -160,7 +160,7 @@ export const QuickCashModal: React.FC<QuickCashModalProps> = ({
               <h2 className="text-sm font-bold text-white flex items-center gap-1.5">
                 <span>Efectivo Rápido</span>
                 <span className="font-mono text-blue-300 bg-blue-950 px-1.5 py-0.2 rounded border border-blue-800 text-[10px]">
-                  F9
+                  F8
                 </span>
               </h2>
               <p className="text-[11px] text-slate-300">

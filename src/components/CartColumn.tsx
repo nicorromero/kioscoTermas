@@ -391,10 +391,10 @@ export const CartColumn: React.FC<CartColumnProps> = ({
             disabled={cart.length === 0}
             onClick={onQuickCash}
             className="flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-3 py-2.5 text-xs font-bold bg-blue-600 hover:bg-blue-500 active:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed text-white shadow-md shadow-blue-950/40 transition-all"
-            title="Cobro rápido en efectivo (F9)"
+            title="Cobro rápido en efectivo (F8)"
           >
             <Banknote className="w-4 h-4 stroke-[2.5]" />
-            <span>Efectivo (F9)</span>
+            <span>Efectivo (F8)</span>
           </button>
 
           <button
@@ -402,10 +402,10 @@ export const CartColumn: React.FC<CartColumnProps> = ({
             disabled={cart.length === 0}
             onClick={onOpenCheckout}
             className="flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-3 py-2.5 text-xs font-bold bg-blue-600 hover:bg-blue-500 active:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed text-white shadow-md shadow-blue-950/40 transition-all"
-            title="Abrir cobro completo (F8)"
+            title="Abrir cobro completo (F9)"
           >
             <CreditCard className="w-4 h-4 stroke-[2.5]" />
-            <span>Cobrar (F8)</span>
+            <span>Cobrar (F9)</span>
           </button>
         </div>
       </div>

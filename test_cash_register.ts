@@ -467,17 +467,29 @@ async function testStoreShiftFlow(): Promise<void> {
     declaredCash: 500,
   });
   assertEqual(firstSummary.expectedCash, 500, "Arqueo sin cobro pendiente");
-  await usePosStore.getState().markSalePaid(pendingSale.id);
-  const paidWithoutShift = await getSale(pendingSale.id);
+  let rejectedPaidWithoutShift = false;
+  try {
+    await usePosStore.getState().markSalePaid(pendingSale.id);
+  } catch (error) {
+    rejectedPaidWithoutShift =
+      error instanceof Error &&
+      error.message.includes("Abrí un turno antes de confirmar el cobro");
+  }
   assertEqual(
-    paidWithoutShift?.settledInShiftId,
+    rejectedPaidWithoutShift,
+    true,
+    "Confirmar cobro con caja cerrada es rechazado",
+  );
+  const pendingWithoutShift = await getSale(pendingSale.id);
+  assertEqual(
+    pendingWithoutShift?.settledInShiftId,
     undefined,
-    "Pago tardío conserva origen mientras caja está cerrada",
+    "Venta pendiente conserva origen mientras caja está cerrada",
   );
   assertEqual(
-    paidWithoutShift?.shiftId,
+    pendingWithoutShift?.shiftId,
     firstShift.id,
-    "Pago tardío conserva el turno de origen",
+    "Venta pendiente conserva el turno de origen",
   );
 
   const secondShift = await usePosStore.getState().openShift({
@@ -485,11 +497,17 @@ async function testStoreShiftFlow(): Promise<void> {
     openingCash: 300,
   });
   assertEqual(secondShift.shiftNumber, "2", "Segundo número correlativo de turno");
+  await usePosStore.getState().markSalePaid(pendingSale.id);
   const attributedLateSale = await getSale(pendingSale.id);
   assertEqual(
     attributedLateSale?.settledInShiftId,
     secondShift.id,
     "Pago tardío asignado al próximo turno",
+  );
+  assertEqual(
+    attributedLateSale?.shiftId,
+    firstShift.id,
+    "Pago tardío conserva el turno de origen al liquidarse",
   );
   await usePosStore.getState().addCashMovement({
     type: "CASH_IN",

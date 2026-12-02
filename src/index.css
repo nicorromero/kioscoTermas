@@ -362,6 +362,15 @@ html, body, #root {
   background: #94a3b8;
 }
 
+.scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
 @page {
   size: auto;
   margin: 0;

@@ -174,33 +174,35 @@ export function App() {
     setIsCashShiftDialogOpen(isOpen);
   }, []);
 
+  const hasModalOverlay =
+    isPaymentModalOpen ||
+    isQuickCashModalOpen ||
+    isProductDrawerOpen ||
+    isBuzzerPanelOpen ||
+    isCashShiftDialogOpen;
+
   // Atajos: +/- sobre la línea seleccionada (o la última como fallback).
   const handleIncrementLastItem = useCallback(() => {
-    if (cart.length === 0 || isPaymentModalOpen || isQuickCashModalOpen || isProductDrawerOpen || configuringProduct !== null) return;
+    if (cart.length === 0 || hasModalOverlay || configuringProduct !== null) return;
     const targetKey =
       selectedLineKey && cart.some((i) => i.lineKey === selectedLineKey)
         ? selectedLineKey
         : cart[cart.length - 1].lineKey;
     handleUpdateQty(targetKey, 1);
-  }, [cart, selectedLineKey, handleUpdateQty, isPaymentModalOpen, isQuickCashModalOpen, isProductDrawerOpen, configuringProduct]);
+  }, [cart, selectedLineKey, handleUpdateQty, hasModalOverlay, configuringProduct]);
 
   const handleDecrementLastItem = useCallback(() => {
-    if (cart.length === 0 || isPaymentModalOpen || isQuickCashModalOpen || isProductDrawerOpen || configuringProduct !== null) return;
+    if (cart.length === 0 || hasModalOverlay || configuringProduct !== null) return;
     const targetKey =
       selectedLineKey && cart.some((i) => i.lineKey === selectedLineKey)
         ? selectedLineKey
         : cart[cart.length - 1].lineKey;
     handleUpdateQty(targetKey, -1);
-  }, [cart, selectedLineKey, handleUpdateQty, isPaymentModalOpen, isQuickCashModalOpen, isProductDrawerOpen, configuringProduct]);
+  }, [cart, selectedLineKey, handleUpdateQty, hasModalOverlay, configuringProduct]);
 
   const handleSelectCartLineByIndex = useCallback(
     (index: number) => {
-      if (
-        isPaymentModalOpen ||
-        isQuickCashModalOpen ||
-        isProductDrawerOpen ||
-        configuringProduct !== null
-      ) {
+      if (hasModalOverlay || configuringProduct !== null) {
         return false;
       }
 
@@ -212,9 +214,7 @@ export function App() {
     [
       cart,
       selectCartLine,
-      isPaymentModalOpen,
-      isQuickCashModalOpen,
-      isProductDrawerOpen,
+      hasModalOverlay,
       configuringProduct,
     ],
   );
@@ -244,19 +244,19 @@ export function App() {
     }
   }, [isProductDrawerOpen, isPaymentModalOpen, isQuickCashModalOpen, configuringProduct, isBuzzerPanelOpen]);
 
-  // Atajo F8: Abrir cobro normal (QR, Tarjeta, Efectivo)
+  // Atajo F9: Abrir cobro normal (QR, Tarjeta, Efectivo)
   const handleOpenCheckout = useCallback(() => {
-    if (cart.length === 0 || !activeShift || isPaymentModalOpen || isQuickCashModalOpen || isProductDrawerOpen) return;
+    if (cart.length === 0 || !activeShift || hasModalOverlay) return;
     setPaymentModalInitialMethod(undefined);
     setPaymentModalInitialQr(undefined);
     setIsPaymentModalOpen(true);
-  }, [activeShift, cart.length, isPaymentModalOpen, isQuickCashModalOpen, isProductDrawerOpen]);
+  }, [activeShift, cart.length, hasModalOverlay]);
 
-  // Atajo F9: Efectivo Rápido (Factura B + vuelto instantáneo)
+  // Atajo F8: Efectivo Rápido (Factura B + vuelto instantáneo)
   const handleQuickCash = useCallback(() => {
-    if (cart.length === 0 || !activeShift || isPaymentModalOpen || isQuickCashModalOpen || isProductDrawerOpen) return;
+    if (cart.length === 0 || !activeShift || hasModalOverlay) return;
     setIsQuickCashModalOpen(true);
-  }, [activeShift, cart.length, isPaymentModalOpen, isQuickCashModalOpen, isProductDrawerOpen]);
+  }, [activeShift, cart.length, hasModalOverlay]);
 
   const handleToggleOperator = useCallback(() => {
     setActiveOperator(
@@ -269,10 +269,7 @@ export function App() {
     if (
       cart.length === 0 ||
       !activeShift ||
-      isPaymentModalOpen ||
-      isQuickCashModalOpen ||
-      isProductDrawerOpen ||
-      isBuzzerPanelOpen
+      hasModalOverlay
     ) return;
     if (!qrAccounts.some((account) => account.id === qrAccountId && account.enabled)) return;
     await submitSaleStore(
@@ -283,14 +280,7 @@ export function App() {
       undefined,
       qrAccountId,
     );
-  }, [activeShift, cart.length, isBuzzerPanelOpen, isPaymentModalOpen, isProductDrawerOpen, isQuickCashModalOpen, qrAccounts, submitSaleStore]);
-
-  const hasModalOverlay =
-    isPaymentModalOpen ||
-    isQuickCashModalOpen ||
-    isProductDrawerOpen ||
-    isBuzzerPanelOpen ||
-    isCashShiftDialogOpen;
+  }, [activeShift, cart.length, hasModalOverlay, qrAccounts, submitSaleStore]);
 
   // Registro de atajos de teclado (bloqueados fuera de Caja o con modales/drawers abiertos)
   usePosShortcuts({
@@ -314,7 +304,7 @@ export function App() {
     disabled: activeView !== "caja" || isCashShiftDialogOpen,
   });
 
-  // Finalizar cobro desde el modal general (F8)
+  // Finalizar cobro desde el modal general (F9)
   const handleSubmitSale = async (
     method: PaymentMethod,
     notes?: string,
@@ -335,7 +325,7 @@ export function App() {
     );
   };
 
-  // Confirmar cobro rápido en efectivo (F9)
+  // Confirmar cobro rápido en efectivo (F8)
   const handleConfirmQuickCash = async (
     cashReceived: number,
     invoiceType: InvoiceType = "FACTURA_B",
@@ -370,7 +360,7 @@ export function App() {
       data-theme={colorTheme === "light" ? "arena" : "dark"}
       className="h-full flex flex-col bg-slate-950 text-slate-100 overflow-hidden font-sans"
     >
-      {/* ── Barra Superior ("Modo Demo" con Selector de 3 Vistas) ── */}
+      {/* ── Barra Superior ── */}
       <Header
         activeView={activeView}
         onSelectView={setActiveView}
@@ -422,6 +412,7 @@ export function App() {
             configuringProduct={configuringProduct}
             setConfiguringProduct={setConfiguringProduct}
             isProductDrawerOpen={isProductDrawerOpen}
+            isModalOpen={hasModalOverlay}
             drawerTargetProduct={drawerTargetProduct}
             onOpenNewProduct={handleOpenNewProduct}
             onEditProduct={handleEditProduct}
@@ -465,7 +456,7 @@ export function App() {
       {/* ── Vista 2: Facturación B/A + Offline ── */}
       {activeView === "facturacion" && <BillingOfflineView />}
 
-      {/* ── Modal de Cobro General (F8) ── */}
+      {/* ── Modal de Cobro General (F9) ── */}
       <PaymentModal
         isOpen={isPaymentModalOpen}
         onClose={() => setIsPaymentModalOpen(false)}
@@ -481,7 +472,7 @@ export function App() {
         onSubmitSale={handleSubmitSale}
       />
 
-      {/* ── Modal de Efectivo Rápido (F9) ── */}
+      {/* ── Modal de Efectivo Rápido (F8) ── */}
       <QuickCashModal
         isOpen={isQuickCashModalOpen}
         onClose={() => setIsQuickCashModalOpen(false)}

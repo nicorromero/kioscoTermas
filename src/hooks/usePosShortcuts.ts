@@ -7,9 +7,9 @@ import { useEffect, type RefObject } from "react";
 export interface PosShortcutsOptions {
   /** Ref al input del buscador para enfocar con F2 */
   searchInputRef?: RefObject<HTMLInputElement | null>;
-  /** Callback para abrir modal de cobro (F8) */
+  /** Callback para abrir modal de cobro (F9) */
   onOpenCheckout?: () => void;
-  /** Callback para cobro rápido en efectivo (F9) */
+  /** Callback para cobro rápido en efectivo (F8) */
   onQuickCash?: () => void;
   /** Callback para cerrar modal/paneles con Esc sin perder el carrito */
   onEscape?: () => void;
@@ -34,8 +34,8 @@ export interface PosShortcutsOptions {
 /**
  * Escucha atajos globales de mostrador:
  * - F2: Enfoca buscador/lector.
- * - F8: Abre modal de cobro del carrito.
- * - F9: Dispara cobro rápido en efectivo.
+ * - F8: Dispara cobro rápido en efectivo.
+ * - F9: Abre modal de cobro del carrito.
  * - Esc: Cierra modales / paneles activos.
  * - '1'–'9': Selecciona la línea correspondiente del carrito (fuera de inputs).
  * - '+' / '-': Ajusta cantidad de la línea seleccionada (o la última).
@@ -66,12 +66,15 @@ export function usePosShortcuts({
         return;
       }
 
-      const target = event.target as HTMLElement | null;
-      const isInput =
-        target?.tagName === "INPUT" ||
-        target?.tagName === "TEXTAREA" ||
-        target?.tagName === "SELECT" ||
-        Boolean(target?.isContentEditable);
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      const isInput = Boolean(
+        target &&
+          (target.tagName === "INPUT" ||
+            target.tagName === "TEXTAREA" ||
+            target.tagName === "SELECT" ||
+            target.isContentEditable ||
+            target.closest("[contenteditable='true'], [contenteditable='']")),
+      );
 
       // ── Esc: Cerrar modal / panel ──
       // Esc opera globalmente para poder cerrar modales o deseleccionar sin tocar el carrito
@@ -138,17 +141,17 @@ export function usePosShortcuts({
         return;
       }
 
-      // ── F8: Abrir cobro ──
+      // ── F8: Cobro rápido en efectivo ──
       if (event.key === "F8") {
         event.preventDefault();
-        onOpenCheckout?.();
+        onQuickCash?.();
         return;
       }
 
-      // ── F9: Cobro rápido en efectivo ──
+      // ── F9: Abrir cobro ──
       if (event.key === "F9") {
         event.preventDefault();
-        onQuickCash?.();
+        onOpenCheckout?.();
         return;
       }
 

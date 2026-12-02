@@ -1,19 +1,13 @@
 import React from "react";
 import {
-  Wifi,
-  WifiOff,
-  Keyboard,
   Store,
   FileText,
-  Layers,
   Sun,
   Moon,
   BellRing,
   Printer,
 } from "lucide-react";
 import { usePosStore } from "../store/usePosStore";
-import { formatCurrency } from "../utils/format";
-import { calculateExpectedCash } from "../utils/cashShiftUtils";
 
 export type PosView = "caja" | "facturacion";
 export type PosColorTheme = "dark" | "light";
@@ -37,7 +31,6 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   const businessId = usePosStore((s) => s.businessId);
   const branchId = usePosStore((s) => s.branchId);
-  const catalogReady = usePosStore((s) => s.catalogReady);
   const isOffline = usePosStore((s) => s.isOffline);
   const setOfflineMode = usePosStore((s) => s.setOfflineMode);
   const cartItemCount = usePosStore((s) =>
@@ -47,37 +40,10 @@ export const Header: React.FC<HeaderProps> = ({
     (s) =>
       s.invoices.filter((i) => i.fiscalStatus === "PENDIENTE_ENVIO_ARCA").length
   );
-  const activeShift = usePosStore((s) => s.activeShift);
   const activeOperator = usePosStore((s) => s.activeOperator);
   const activeBuzzers = usePosStore((s) => s.activeBuzzers);
   const printJobs = usePosStore((s) => s.printJobs);
-  const completedSales = usePosStore((s) => s.completedSales);
   const failedJobs = printJobs.filter((job) => job.status === "FAILED").length;
-  const shiftCash = completedSales
-    .filter((sale) =>
-      (sale.shiftId === activeShift?.id || sale.settledInShiftId === activeShift?.id)
-      && sale.status === "PAGADA",
-    )
-    .filter((sale) => sale.paymentMethod === "EFECTIVO")
-    .reduce((sum, sale) => sum + sale.total, 0);
-  const cashInTotal = (activeShift?.movements ?? [])
-    .filter((movement) => movement.type === "CASH_IN")
-    .reduce((sum, movement) => sum + movement.amount, 0);
-  const withdrawalsTotal = (activeShift?.movements ?? [])
-    .filter((movement) => movement.type === "WITHDRAWAL")
-    .reduce((sum, movement) => sum + movement.amount, 0);
-  const expensesTotal = (activeShift?.movements ?? [])
-    .filter((movement) => movement.type === "EXPENSE")
-    .reduce((sum, movement) => sum + movement.amount, 0);
-  const expectedCash = activeShift
-    ? calculateExpectedCash(
-        activeShift.openingCash,
-        shiftCash,
-        cashInTotal,
-        withdrawalsTotal,
-        expensesTotal,
-      )
-    : 0;
 
   return (
     <header className="h-14 bg-slate-900 border-b border-slate-800 px-3 sm:px-4 flex items-center justify-between shrink-0 select-none">
@@ -175,9 +141,7 @@ export const Header: React.FC<HeaderProps> = ({
           className="hidden lg:flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/90 px-2 py-1.5 text-[10px] text-slate-200"
           title="Abrir llamadores y cola de impresión (F10)"
         >
-          <span className="font-bold">{activeShift ? "Turno activo" : "Sin turno"}</span>
-          {activeShift && <span className="text-blue-300">Teórico {formatCurrency(expectedCash)}</span>}
-          <span className="text-sky-300">{activeOperator} (F4)</span>
+          <span className="text-sky-300 font-semibold">{activeOperator} (F4)</span>
           <BellRing className="h-3.5 w-3.5 text-amber-300" />
           <span>{activeBuzzers.length} activos</span>
           <Printer className="h-3.5 w-3.5" />
@@ -194,10 +158,10 @@ export const Header: React.FC<HeaderProps> = ({
             +/- <span className="text-slate-400 font-sans">Cant</span>
           </span>
           <span className="bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700 font-mono text-blue-300">
-            F8 <span className="text-slate-400 font-sans">Cobrar</span>
+            F8 <span className="text-slate-400 font-sans">Efectivo</span>
           </span>
           <span className="bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700 font-mono text-blue-300">
-            F9 <span className="text-slate-400 font-sans">Efectivo</span>
+            F9 <span className="text-slate-400 font-sans">Cobrar</span>
           </span>
           <span className="bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700 font-mono text-rose-400">
             Esc <span className="text-slate-400 font-sans">Cerrar</span>
