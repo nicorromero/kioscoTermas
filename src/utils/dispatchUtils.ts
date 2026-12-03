@@ -114,7 +114,8 @@ export function findNextAvailableBuzzer(
   return getBuzzerAvailability(activeBuzzers, activeSales, from, to).nextAvailable;
 }
 
-function ticketNumberForSale(sale: Sale): string {
+export function ticketNumberForSale(sale: { id: string; ticketNumber?: string }): string {
+  if (sale.ticketNumber) return sale.ticketNumber;
   const digits = sale.id.replace(/\D/g, "");
   return digits.slice(-6).padStart(6, "0") || sale.id.slice(-6).toUpperCase();
 }

@@ -22,6 +22,7 @@ import type {
 } from "../types/pos";
 import { buildCashCloseSummary, calculateCashDifference, calculatePosnetDifference } from "../utils/cashShiftUtils";
 import { CASH_DENOMINATIONS } from "../utils/cashPayment";
+import { ticketNumberForSale } from "../utils/dispatchUtils";
 import { formatCurrency } from "../utils/format";
 
 type DialogType = "open" | "relay" | "movement" | "close" | "reconciliation" | "approval" | "qrAccounts";
@@ -37,6 +38,7 @@ const CashCloseTicket = lazy(() =>
 
 interface CashShiftManagerProps {
   onDialogChange: (isOpen: boolean) => void;
+  onOpenSaleTicket?: (saleId: string) => void;
 }
 
 interface ReconciliationRow extends PosnetReconciliationItem {
@@ -194,7 +196,7 @@ function Field({
 const inputClass =
   "w-full rounded-lg border border-slate-600 bg-slate-950 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/50";
 
-export function CashShiftManager({ onDialogChange }: CashShiftManagerProps) {
+export function CashShiftManager({ onDialogChange, onOpenSaleTicket }: CashShiftManagerProps) {
   const activeShift = usePosStore((state) => state.activeShift);
   const shifts = usePosStore((state) => state.shifts);
   const completedSales = usePosStore((state) => state.completedSales);
@@ -576,6 +578,16 @@ export function CashShiftManager({ onDialogChange }: CashShiftManagerProps) {
   const expectedCash = closeSummary?.expectedCash ?? 0;
   const displayedTicketSummary = ticketShift?.closeSummary;
   const cashDifference = calculateCashDifference(declaredAmount, expectedCash);
+  const activeShiftSales = useMemo(() => {
+    if (!activeShift) return [];
+    return completedSales
+      .filter(
+        (sale) =>
+          sale.status === "PAGADA" &&
+          (sale.shiftId === activeShift.id || sale.settledInShiftId === activeShift.id),
+      )
+      .sort((a, b) => (b.paidAt ?? b.createdAt).localeCompare(a.paidAt ?? a.createdAt));
+  }, [activeShift, completedSales]);
   return (
     <>
       <section
@@ -603,28 +615,6 @@ export function CashShiftManager({ onDialogChange }: CashShiftManagerProps) {
         )}
 
         <div className="flex shrink-0 items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => begin("qrAccounts")}
-            className="flex min-h-10 items-center gap-1 rounded-lg border border-slate-600 px-2 py-1.5 text-[10px] font-semibold text-slate-200 hover:border-purple-500 sm:text-[11px]"
-            title="Configurar las cuentas QR disponibles para cobrar"
-          >
-            <QrCode className="h-3.5 w-3.5" />
-            <span>QR</span>
-          </button>
-          <label className="flex items-center gap-1 text-[10px] text-slate-400">
-            <span className="hidden sm:inline">Rol</span>
-            <select
-              value={operatingRole}
-              onChange={(event) => setOperatingRole(event.target.value as OperatingRole)}
-              className="min-h-10 max-w-28 rounded-lg border border-slate-600 bg-slate-950 px-2 py-1.5 text-[10px] font-semibold text-slate-200"
-              aria-label="Modo de rol operativo"
-              title="Selector de visibilidad operativa"
-            >
-              <option value="cashier">Cajero</option>
-              <option value="manager">Encargado / Dueño</option>
-            </select>
-          </label>
           {lastClosedTicketId && (
             <button
               type="button"
@@ -654,6 +644,69 @@ export function CashShiftManager({ onDialogChange }: CashShiftManagerProps) {
           )}
         </div>
       </section>
+
+      {activeShift && onOpenSaleTicket && (
+        <details className="shrink-0 border-b border-slate-800 bg-slate-950/60 px-3 py-1.5">
+          <summary className="cursor-pointer text-[11px] font-semibold text-slate-300 select-none">
+            Historial de Turno ({activeShiftSales.length} {activeShiftSales.length === 1 ? "venta" : "ventas"})
+          </summary>
+          <ul className="mt-2 max-h-44 space-y-1 overflow-y-auto">
+            {activeShiftSales.length === 0 ? (
+              <li className="py-2 text-[10px] text-slate-500">
+                Todavía no hay ventas cobradas en este turno.
+              </li>
+            ) : (
+              activeShiftSales.map((sale) => {
+                const ticketNum = ticketNumberForSale(sale);
+                const timeHHMM = new Date(sale.paidAt ?? sale.createdAt).toLocaleTimeString(
+                  "es-AR",
+                  { hour: "2-digit", minute: "2-digit", hour12: false },
+                );
+                return (
+                  <li
+                    key={sale.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onOpenSaleTicket(sale.id)}
+                      className="min-w-0 flex-1 text-left text-[11px] text-slate-300 hover:text-white"
+                    >
+                      <span className="font-mono font-bold text-emerald-400">
+                        #{ticketNum}
+                      </span>
+                      {" · "}
+                      <span className="font-mono text-slate-400">{timeHHMM}</span>
+                      {" · "}
+                      <span className="font-semibold text-white">
+                        {formatCurrency(Math.round(sale.total))}
+                      </span>
+                      {" · "}
+                      <span className="text-[10px] text-slate-400">
+                        {sale.paymentMethod ?? "EFECTIVO"}
+                      </span>
+                      {" · "}
+                      <span className="text-[10px] text-slate-400">
+                        {sale.invoiceType === "FACTURA_A" ? "Factura A" : "Factura B"}
+                      </span>
+                      <span className="ml-2 text-[10px] text-slate-500 truncate">
+                        {sale.items.map((item) => `${item.qty}x ${item.name}`).join(" • ")}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onOpenSaleTicket(sale.id)}
+                      className="shrink-0 rounded border border-slate-700 bg-slate-800 px-2 py-1 text-[10px] font-semibold text-slate-200 hover:border-emerald-500 hover:text-white"
+                    >
+                      Ver ticket
+                    </button>
+                  </li>
+                );
+              })
+            )}
+          </ul>
+        </details>
+      )}
 
       {operatingRole === "manager" && (latestReconciliationShift || latestApprovalShift) && (
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-b border-slate-800 bg-slate-950/70 px-3 py-1">

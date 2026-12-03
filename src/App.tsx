@@ -20,9 +20,9 @@ import { CartColumn } from "./components/CartColumn";
 import { QueueColumn } from "./components/QueueColumn";
 import { PaymentModal } from "./components/PaymentModal";
 import { QuickCashModal } from "./components/QuickCashModal";
-import { BillingOfflineView } from "./components/BillingOfflineView";
 import { CashShiftManager } from "./components/CashShiftManager";
 import { BuzzerPrintDrawer } from "./components/BuzzerPrintDrawer";
+import { SaleTicketModal } from "./components/SaleTicketModal";
 
 function readColorThemePreference(): PosColorTheme {
   try {
@@ -58,6 +58,7 @@ export function App() {
   const activeBuzzers = usePosStore((s) => s.activeBuzzers);
   const printJobs = usePosStore((s) => s.printJobs);
   const completedSales = usePosStore((s) => s.completedSales);
+  const invoices = usePosStore((s) => s.invoices);
   const activeShift = usePosStore((s) => s.activeShift);
 
   const addToCartStore = usePosStore((s) => s.addToCart);
@@ -95,6 +96,7 @@ export function App() {
   const [isBuzzerPanelOpen, setIsBuzzerPanelOpen] = useState(false);
   const [drawerTargetProduct, setDrawerTargetProduct] = useState<Product | null>(null);
   const [isQueueExpanded, setIsQueueExpanded] = useState(false);
+  const [selectedTicketSaleId, setSelectedTicketSaleId] = useState<string | null>(null);
 
   const rejectedCount = queue.filter(
     (sale) => sale.status === "PAGO_RECHAZADO",
@@ -179,7 +181,8 @@ export function App() {
     isQuickCashModalOpen ||
     isProductDrawerOpen ||
     isBuzzerPanelOpen ||
-    isCashShiftDialogOpen;
+    isCashShiftDialogOpen ||
+    selectedTicketSaleId !== null;
 
   // Atajos: +/- sobre la línea seleccionada (o la última como fallback).
   const handleIncrementLastItem = useCallback(() => {
@@ -221,6 +224,10 @@ export function App() {
 
   // Atajo Esc: Cierra modales/paneles sin tocar el carrito
   const handleEscape = useCallback(() => {
+    if (selectedTicketSaleId !== null) {
+      setSelectedTicketSaleId(null);
+      return;
+    }
     if (isBuzzerPanelOpen) {
       setIsBuzzerPanelOpen(false);
       return;
@@ -343,6 +350,20 @@ export function App() {
     );
   };
 
+  const selectedTicketSale = useMemo(() => {
+    if (!selectedTicketSaleId) return null;
+    return (
+      completedSales.find((s) => s.id === selectedTicketSaleId) ??
+      paymentHistory.find((s) => s.id === selectedTicketSaleId && s.status === "PAGADA") ??
+      null
+    );
+  }, [selectedTicketSaleId, completedSales, paymentHistory]);
+
+  const selectedTicketInvoice = useMemo(() => {
+    if (!selectedTicketSale) return null;
+    return invoices.find((inv) => inv.saleId === selectedTicketSale.id) ?? null;
+  }, [selectedTicketSale, invoices]);
+
   if (!catalogReady) {
     return (
       <div
@@ -397,7 +418,10 @@ export function App() {
       )}
 
       {activeView === "caja" && (
-        <CashShiftManager onDialogChange={handleCashShiftDialogChange} />
+        <CashShiftManager
+          onDialogChange={handleCashShiftDialogChange}
+          onOpenSaleTicket={setSelectedTicketSaleId}
+        />
       )}
 
       {/* ── Vista 1: Caja Kiosco (3 Columnas) ── */}
@@ -449,12 +473,10 @@ export function App() {
             onMarkRejected={markSaleRejected}
             onRetry={retrySale}
             onCancel={cancelSale}
+            onOpenSaleTicket={setSelectedTicketSaleId}
           />
         </main>
       )}
-
-      {/* ── Vista 2: Facturación B/A + Offline ── */}
-      {activeView === "facturacion" && <BillingOfflineView />}
 
       {/* ── Modal de Cobro General (F9) ── */}
       <PaymentModal
@@ -493,6 +515,12 @@ export function App() {
         sales={[...completedSales, ...queue, ...paymentHistory]}
         onRelease={(number) => void releaseBuzzer(number)}
         onRetry={(jobId) => void retryPrintJob(jobId)}
+      />
+
+      <SaleTicketModal
+        sale={selectedTicketSale}
+        invoice={selectedTicketInvoice}
+        onClose={() => setSelectedTicketSaleId(null)}
       />
 
     </div>

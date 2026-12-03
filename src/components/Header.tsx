@@ -1,7 +1,6 @@
 import React from "react";
 import {
   Store,
-  FileText,
   Sun,
   Moon,
   BellRing,
@@ -9,7 +8,7 @@ import {
 } from "lucide-react";
 import { usePosStore } from "../store/usePosStore";
 
-export type PosView = "caja" | "facturacion";
+export type PosView = "caja";
 export type PosColorTheme = "dark" | "light";
 
 interface HeaderProps {
@@ -32,13 +31,8 @@ export const Header: React.FC<HeaderProps> = ({
   const businessId = usePosStore((s) => s.businessId);
   const branchId = usePosStore((s) => s.branchId);
   const isOffline = usePosStore((s) => s.isOffline);
-  const setOfflineMode = usePosStore((s) => s.setOfflineMode);
   const cartItemCount = usePosStore((s) =>
     s.cart.reduce((sum, item) => sum + item.qty, 0)
-  );
-  const pendingFiscalCount = usePosStore(
-    (s) =>
-      s.invoices.filter((i) => i.fiscalStatus === "PENDIENTE_ENVIO_ARCA").length
   );
   const activeOperator = usePosStore((s) => s.activeOperator);
   const activeBuzzers = usePosStore((s) => s.activeBuzzers);
@@ -58,13 +52,11 @@ export const Header: React.FC<HeaderProps> = ({
               KIOSCO TERMAS
             </h1>
             <span
-              onClick={() => setOfflineMode(!isOffline)}
-              className={`text-[10px] uppercase font-mono px-1.5 py-0.5 rounded border flex items-center gap-1 cursor-pointer transition-colors ${
+              className={`text-[10px] uppercase font-mono px-1.5 py-0.5 rounded border flex items-center gap-1 ${
                 isOffline
                   ? "bg-amber-950/90 text-amber-300 border-amber-800"
                   : "bg-emerald-950/80 text-emerald-400 border-emerald-800/60"
               }`}
-              title="Click para alternar Online / Offline"
             >
               <span
                 className={`w-1.5 h-1.5 rounded-full ${
@@ -111,26 +103,6 @@ export const Header: React.FC<HeaderProps> = ({
             </span>
           )}
         </button>
-
-        {/* Pestaña 2: Facturación B/A + Offline */}
-        <button
-          type="button"
-          onClick={() => onSelectView("facturacion")}
-          className={`flex min-h-10 items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
-            activeView === "facturacion"
-              ? "bg-blue-600 text-white shadow-md shadow-blue-950"
-              : "text-slate-300 hover:text-white hover:bg-slate-900"
-          }`}
-        >
-          <FileText className="w-3.5 h-3.5" />
-          <span>Facturación B/A + Offline</span>
-          {pendingFiscalCount > 0 && (
-            <span className="text-[10px] px-1.5 rounded-full font-mono font-bold bg-amber-500 text-slate-950 animate-pulse">
-              {pendingFiscalCount}
-            </span>
-          )}
-        </button>
-
       </nav>
 
       {/* ── Atajos Rápidos & Simulador QR ── */}

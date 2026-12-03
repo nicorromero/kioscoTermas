@@ -125,6 +125,7 @@ export interface FiscalCustomer {
 export interface Invoice {
   id: string;
   saleId: string;
+  ticketNumber?: string;
   invoiceType: InvoiceType;
   invoiceNumber: string; // ej: B-0001-00000042 o A-0001-00000015
   businessId: string;
@@ -191,6 +192,7 @@ export interface Sale {
   cancellationReason?: string;
 
   // Datos fiscales asociados
+  ticketNumber?: string;
   invoiceType?: InvoiceType;
   invoiceNumber?: string;
   fiscalStatus?: FiscalStatus;

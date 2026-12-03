@@ -27,6 +27,7 @@ interface QueueColumnProps {
   onMarkRejected: (saleId: string) => void;
   onRetry: (saleId: string, method: PaymentMethod) => void;
   onCancel: (saleId: string) => void;
+  onOpenSaleTicket?: (saleId: string) => void;
 }
 
 export const QueueColumn: React.FC<QueueColumnProps> = ({
@@ -39,6 +40,7 @@ export const QueueColumn: React.FC<QueueColumnProps> = ({
   onMarkRejected,
   onRetry,
   onCancel,
+  onOpenSaleTicket,
 }) => {
   // Cronómetro en vivo: tick cada 1s para refrescar los tiempos relativos
   const [, setTick] = useState(0);
@@ -363,14 +365,25 @@ export const QueueColumn: React.FC<QueueColumnProps> = ({
                   <p className="mt-1 text-[10px] text-slate-400 line-clamp-1">
                     {sale.items.map((item) => item.name).join(" • ")}
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => onRecover(sale.id)}
-                    className="mt-2 flex min-h-10 w-full items-center justify-center gap-1.5 rounded-md border border-blue-800 bg-blue-950/70 px-2 py-1.5 text-[11px] font-semibold text-blue-200 transition-colors hover:bg-blue-900"
-                  >
-                    <RotateCcw className="w-3 h-3" />
-                    Recuperar al carrito
-                  </button>
+                  <div className="mt-2 flex gap-1.5">
+                    {sale.status === "PAGADA" && onOpenSaleTicket && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenSaleTicket(sale.id)}
+                        className="flex min-h-10 flex-1 items-center justify-center gap-1 rounded-md border border-emerald-700 bg-emerald-950/60 px-2 py-1.5 text-[11px] font-semibold text-emerald-200 transition-colors hover:bg-emerald-900"
+                      >
+                        Ver ticket
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onRecover(sale.id)}
+                      className="flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-md border border-blue-800 bg-blue-950/70 px-2 py-1.5 text-[11px] font-semibold text-blue-200 transition-colors hover:bg-blue-900"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      Recuperar al carrito
+                    </button>
+                  </div>
                 </article>
               ))}
             </div>

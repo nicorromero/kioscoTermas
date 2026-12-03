@@ -73,6 +73,7 @@ import {
   getBuzzerAvailability,
   normalizeBuzzerNumber,
   requiresPreparation,
+  ticketNumberForSale,
 } from "../utils/dispatchUtils";
 import { isLocalPrinterEnabled, sendPrintJob } from "../services/printerBridge";
 import {
@@ -1055,10 +1056,12 @@ export const usePosStore = create<PosState>()(
           ? Math.max(0, cashReceived! - existing.total)
           : undefined;
 
+      const ticketNumber = ticketNumberForSale(existing);
       const updatedSale: Sale = {
         ...existing,
         status: "PAGADA",
         paidAt: existing.paidAt ?? timestamp,
+        ticketNumber,
         invoiceType,
         invoiceNumber,
         fiscalStatus,
@@ -1096,6 +1099,7 @@ export const usePosStore = create<PosState>()(
       const invoice: Invoice = {
         id: generateInvoiceId(),
         saleId: persistedSale.id,
+        ticketNumber: persistedSale.ticketNumber ?? ticketNumber,
         invoiceType,
         invoiceNumber,
         businessId: persistedSale.businessId,
@@ -1340,6 +1344,7 @@ export const usePosStore = create<PosState>()(
           ? { businessName: "Consumidor Final", taxCondition: "CONSUMIDOR_FINAL" }
           : { businessName: "Responsable Inscripto", taxCondition: "RESPONSABLE_INSCRIPTO" });
 
+      const ticketNumber = ticketNumberForSale(existing);
       const updatedSale: Sale = {
         ...existing,
         status: "PAGADA",
@@ -1347,6 +1352,7 @@ export const usePosStore = create<PosState>()(
         paymentMethod: "EFECTIVO",
         cashReceived,
         change,
+        ticketNumber,
         invoiceType,
         invoiceNumber,
         fiscalStatus,
@@ -1380,6 +1386,7 @@ export const usePosStore = create<PosState>()(
       const invoice: Invoice = {
         id: generateInvoiceId(),
         saleId: persistedSale.id,
+        ticketNumber: persistedSale.ticketNumber ?? ticketNumber,
         invoiceType,
         invoiceNumber,
         businessId: persistedSale.businessId,

@@ -334,7 +334,7 @@ export const QuickCashModal: React.FC<QuickCashModalProps> = ({
             onClick={handleConfirm}
             className="min-h-11 px-5 py-2.5 rounded-lg text-xs font-bold text-white bg-blue-600 hover:bg-blue-500 active:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed shadow-lg shadow-blue-950 flex items-center gap-2 transition-all"
           >
-            <span>Cobrar e Imprimir Comprobante</span>
+            <span>Confirmar Cobro</span>
             <ArrowRight className="w-4 h-4 stroke-[2.5]" />
           </button>
         </div>

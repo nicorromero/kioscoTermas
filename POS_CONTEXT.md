@@ -96,4 +96,5 @@ Referencia técnica y funcional verificada contra el código fuente real del rep
 2. **Tira de categorías en pantalla compacta (Etapa 3 completada)**:
    - `CatalogColumn.tsx` mantiene `+ Nuevo Ítem` fijo a la izquierda y una tira `role="tablist"` con desplazamiento horizontal suave (`scroll-smooth`, rueda vertical convertida a scroll horizontal, botones `<`/`>` ante desborde, auto-scroll a la categoría enfocada) y navegación por flechas (`ArrowLeft`/`ArrowRight`/`Home`/`End` + `Enter` para confirmar) más `ArrowUp`/`ArrowDown` en la lista de productos.
 3. **Limpieza visual en vista operativa (Etapa 4 completada)**:
-   - Eliminada la duplicación de `Turno activo` / `Teórico` e imports/suscripciones sin uso en `Header.tsx` (`CashShiftManager.tsx` queda como fuente única visible del estado de turno y `Teórico`), preservando `Operador (F4)`, `QR`, `Rol` y todos los stores de IndexedDB `version(7)`.
+   - Eliminada la duplicación de `Turno activo` / `Teórico` e imports/suscripciones sin uso en `Header.tsx` (`CashShiftManager.tsx` queda como fuente única visible del estado de turno y `Teórico`).
+   - Retirados de la barra de turno en `CashShiftManager.tsx` el botón `QR` y el selector `Rol` (círculo azul de la captura de referencia), preservando `Operador (F4)` y todos los stores de IndexedDB `version(7)`.
