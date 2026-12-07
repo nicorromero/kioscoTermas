@@ -88,6 +88,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     if (initialMethod) {
       setSelectedMethod(initialMethod);
     }
+    setCashReceivedInput("");
     if (initialQrAccountId) {
       setQrAccountId(initialQrAccountId);
     }
@@ -198,6 +199,24 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
     }
     if (e.key === "Enter") {
       e.stopPropagation();
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      const isTextAreaOrSelectOrButton = Boolean(
+        target &&
+          (target.tagName === "TEXTAREA" ||
+            target.tagName === "SELECT" ||
+            target.tagName === "BUTTON"),
+      );
+      if (
+        selectedMethod === "EFECTIVO" &&
+        !isTextAreaOrSelectOrButton &&
+        !isSubmitting &&
+        (cashNum === 0 || coversTotal) &&
+        canConfirmFacturaA &&
+        hasValidBuzzer
+      ) {
+        e.preventDefault();
+        void handleConfirm();
+      }
     }
   };
 
@@ -451,13 +470,13 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
 
           {/* ── Sección Dinámica según Medio ── */}
           {selectedMethod === "EFECTIVO" ? (
-            <div className="p-3.5 bg-slate-950/80 border border-slate-800 rounded-xl space-y-3">
+            <div className="p-4 bg-slate-900 border-2 border-emerald-500/50 rounded-xl space-y-3 shadow-inner">
               <div>
-                <label className="text-xs font-medium text-slate-300 block mb-1">
+                <label className="text-xs font-bold text-emerald-300 block mb-1.5">
                   Monto Recibido en Efectivo:
                 </label>
                 <div className="relative">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 font-mono text-slate-400">
+                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 font-mono text-lg font-bold text-emerald-400">
                     $
                   </span>
                   <input
@@ -467,20 +486,27 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                     value={cashReceivedInput}
                     onChange={(e) => setCashReceivedInput(e.target.value)}
                     placeholder={finalTotal.toString()}
-                    className="w-full pl-8 pr-3 py-2 bg-slate-900 border border-slate-600 rounded-lg text-lg font-mono font-bold text-white focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/50"
+                    className="w-full pl-9 pr-3 py-2.5 bg-slate-950 border-2 border-slate-600 rounded-lg text-xl font-mono font-black text-white placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/40"
                   />
                 </div>
               </div>
 
               {/* Billetes sugeridos rápidos */}
               <div className="flex flex-wrap gap-1.5 items-center">
-                <span className="text-[11px] text-slate-400 mr-1">Recibido:</span>
+                <span className="text-[11px] font-semibold text-slate-300 mr-1">Recibido:</span>
+                <button
+                  type="button"
+                  onClick={() => setCashReceivedInput(finalTotal.toString())}
+                  className="px-2.5 py-1.5 rounded-lg bg-emerald-950/70 border border-emerald-500/60 hover:border-emerald-400 hover:bg-emerald-900/70 text-xs font-mono font-bold text-emerald-200 transition-colors"
+                >
+                  Exacto ({formatCurrency(finalTotal)})
+                </button>
                 {quickBills.map((b) => (
                   <button
                     key={b}
                     type="button"
                     onClick={() => setCashReceivedInput(b.toString())}
-                    className="px-2.5 py-1 rounded bg-slate-850 border border-slate-700 hover:border-blue-500 hover:bg-slate-800 text-xs font-mono text-blue-400 transition-colors"
+                    className="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-600 hover:border-emerald-400 hover:bg-slate-700 text-xs font-mono font-bold text-slate-100 transition-colors"
                   >
                     {formatCurrency(b)}
                   </button>
@@ -490,16 +516,16 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
               {/* Vuelto calculado */}
               {cashNum > 0 && (
                 <div
-                  className={`p-2.5 rounded-lg border flex items-center justify-between font-mono ${
+                  className={`p-3 rounded-lg border-2 flex items-center justify-between font-mono ${
                     coversTotal
-                      ? "bg-blue-950/40 border-blue-800/80 text-blue-300"
-                      : "bg-rose-950/40 border-rose-800/80 text-rose-300"
+                      ? "bg-emerald-950/60 border-emerald-500/70 text-emerald-200"
+                      : "bg-rose-950/70 border-rose-500/70 text-rose-200"
                   }`}
                 >
-                  <span className="text-xs font-sans font-medium">
+                  <span className="text-xs font-sans font-bold">
                     {coversTotal ? "Vuelto a Entregar:" : "Faltante para cubrir:"}
                   </span>
-                  <span className="text-lg font-black">
+                  <span className="text-xl font-black">
                     {coversTotal
                       ? formatCurrency(change)
                       : formatCurrency(finalTotal - cashNum)}

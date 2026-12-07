@@ -9,6 +9,7 @@ import {
   Edit2,
   Percent,
   BellRing,
+  AlertTriangle,
 } from "lucide-react";
 import type { CartItem, Product, SelectedModifier } from "../types/pos";
 import { formatCurrency } from "../utils/format";
@@ -23,6 +24,9 @@ interface CartColumnProps {
   cartDiscount: number;
   selectedLineKey: string | null;
   productsMap: Map<string, Product>;
+  hasActiveShift?: boolean;
+  shiftRequiredNotice?: boolean;
+  onRequestOpenShift?: () => void;
   onSelectLine: (lineKey: string | null) => void;
   onUpdateQty: (lineKey: string, delta: number) => void;
   onRemoveItem: (lineKey: string) => void;
@@ -43,6 +47,9 @@ export const CartColumn: React.FC<CartColumnProps> = ({
   cartDiscount,
   selectedLineKey,
   productsMap,
+  hasActiveShift = true,
+  shiftRequiredNotice = false,
+  onRequestOpenShift,
   onSelectLine,
   onUpdateQty,
   onRemoveItem,
@@ -121,13 +128,14 @@ export const CartColumn: React.FC<CartColumnProps> = ({
             return (
               <div
                 key={item.lineKey}
+                data-cart-line="true"
                 role="button"
                 tabIndex={0}
                 onClick={() => selectLine(item.lineKey)}
                 onKeyDown={(event) => {
                   if (
                     event.target === event.currentTarget &&
-                    (event.key === "Enter" || event.key === " ")
+                    event.key === " "
                   ) {
                     event.preventDefault();
                     selectLine(item.lineKey);
@@ -384,28 +392,56 @@ export const CartColumn: React.FC<CartColumnProps> = ({
           </div>
         )}
 
+        {shiftRequiredNotice && !hasActiveShift && (
+          <div
+            role="alert"
+            className="flex items-center justify-between gap-2 rounded-xl border border-amber-500/80 bg-amber-950/70 px-3 py-2.5 text-amber-100 shadow-lg shadow-amber-950/40"
+          >
+            <div className="flex min-w-0 items-start gap-2">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+              <div className="min-w-0 text-xs">
+                <p className="font-bold text-amber-200">
+                  Turno de caja cerrado
+                </p>
+                <p className="text-[11px] text-amber-100/90">
+                  Abrí un turno antes de cobrar este pedido.
+                </p>
+              </div>
+            </div>
+            {onRequestOpenShift && (
+              <button
+                type="button"
+                onClick={onRequestOpenShift}
+                className="shrink-0 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-slate-950 transition-colors hover:bg-amber-400"
+              >
+                Abrir turno
+              </button>
+            )}
+          </div>
+        )}
+
         {/* ── Botones de Acción de Cobro ── */}
         <div className="grid grid-cols-2 gap-2 pt-1">
           <button
             type="button"
             disabled={cart.length === 0}
-            onClick={onQuickCash}
+            onClick={onOpenCheckout}
             className="flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-3 py-2.5 text-xs font-bold bg-blue-600 hover:bg-blue-500 active:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed text-white shadow-md shadow-blue-950/40 transition-all"
-            title="Cobro rápido en efectivo (F8)"
+            title="Abrir vista de cobro (F8)"
           >
-            <Banknote className="w-4 h-4 stroke-[2.5]" />
-            <span>Efectivo (F8)</span>
+            <CreditCard className="w-4 h-4 stroke-[2.5]" />
+            <span>Cobrar (F8)</span>
           </button>
 
           <button
             type="button"
             disabled={cart.length === 0}
-            onClick={onOpenCheckout}
-            className="flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-3 py-2.5 text-xs font-bold bg-blue-600 hover:bg-blue-500 active:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed text-white shadow-md shadow-blue-950/40 transition-all"
-            title="Abrir cobro completo (F9)"
+            onClick={onQuickCash}
+            className="flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-3 py-2.5 text-xs font-bold bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed text-white shadow-md shadow-emerald-950/40 transition-all"
+            title="Cobro rápido en efectivo (F9)"
           >
-            <CreditCard className="w-4 h-4 stroke-[2.5]" />
-            <span>Cobrar (F9)</span>
+            <Banknote className="w-4 h-4 stroke-[2.5]" />
+            <span>Efectivo (F9)</span>
           </button>
         </div>
       </div>

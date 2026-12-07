@@ -371,6 +371,69 @@ html, body, #root {
   display: none;
 }
 
+/* ── Catálogo: marcos entre renglones y contraste por tema ── */
+[data-theme="dark"] .pos-catalog-list {
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+[data-theme="arena"] .pos-catalog-list {
+  border-color: rgba(15, 23, 42, 0.28);
+}
+
+[data-theme="dark"] .pos-catalog-row {
+  background-color: #0f172a;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+[data-theme="dark"] .pos-catalog-row-alt {
+  background-color: #131c2e;
+}
+
+[data-theme="dark"] .pos-catalog-row:hover {
+  background-color: #1e293b;
+}
+
+[data-theme="dark"] .pos-catalog-row-active {
+  background-color: rgba(6, 78, 59, 0.45);
+}
+
+[data-theme="arena"] .pos-catalog-row {
+  background-color: #ffffff;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.22);
+}
+
+[data-theme="arena"] .pos-catalog-row-alt {
+  background-color: #ffffff;
+}
+
+[data-theme="arena"] .pos-catalog-row:hover {
+  background-color: #f1f5f9;
+}
+
+[data-theme="arena"] .pos-catalog-row-active {
+  background-color: #ecfdf5;
+}
+
+.pos-catalog-row:last-child {
+  border-bottom: 0;
+}
+
+/* ── ProductDrawer (solo tema claro): fondo blanco consistente sin alterar tema oscuro ── */
+[data-theme="arena"] .pos-drawer-light-white {
+  background-color: #ffffff !important;
+  border-color: #94a3b8 !important;
+}
+
+[data-theme="arena"] .pos-drawer-light-item {
+  background-color: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a;
+}
+
+[data-theme="arena"] .pos-color-ring-active {
+  --tw-ring-color: #0f172a;
+}
+
 @page {
   size: auto;
   margin: 0;

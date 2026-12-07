@@ -470,7 +470,7 @@ export const CatalogColumn: React.FC<CatalogColumnProps> = ({
             <p className="text-sm">No se encontraron productos en esta categoría o búsqueda.</p>
           </div>
         ) : (
-          <div className="divide-y divide-slate-800/80 rounded-lg border border-slate-800 overflow-hidden">
+          <div className="pos-catalog-list rounded-xl border overflow-hidden shadow-sm">
             {filteredProducts.map((product, index) => {
               const hasMods = Boolean(product.modifiers?.length);
               const isBeingConfigured = configuringProduct?.id === product.id;
@@ -478,14 +478,23 @@ export const CatalogColumn: React.FC<CatalogColumnProps> = ({
               return (
                 <div
                   key={product.id}
-                  className={`border-l-[3px] select-none transition-colors ${
+                  className={`pos-catalog-row border-l-4 select-none transition-colors ${
                     isBeingConfigured
-                      ? "bg-emerald-950/40"
-                      : "bg-slate-900/70"
+                      ? "pos-catalog-row-active ring-1 ring-inset ring-emerald-500/40"
+                      : index % 2 === 1
+                        ? "pos-catalog-row-alt"
+                        : ""
                   }`}
                   style={{ borderLeftColor: product.colorTag || "#10B981" }}
                 >
-                  <div className="group flex h-12 items-center gap-2 px-2.5">
+                  <div
+                    className="group flex min-h-13 w-full items-stretch cursor-pointer"
+                    onClick={(event) => {
+                      const target = event.target as HTMLElement | null;
+                      if (target?.closest("button")) return;
+                      handleProductClick(product);
+                    }}
+                  >
                     <button
                       ref={(el) => {
                         productButtonRefs.current[index] = el;
@@ -501,25 +510,25 @@ export const CatalogColumn: React.FC<CatalogColumnProps> = ({
                             : `Agregar ${product.name}, ${formatCurrency(product.basePrice)}`
                       }
                       aria-expanded={isBeingConfigured}
-                      className="flex min-w-0 flex-1 items-center gap-2 text-left hover:bg-slate-800/50 focus-visible:outline focus-visible:outline-1 focus-visible:outline-emerald-500"
+                      className="flex min-w-0 flex-1 items-center justify-between gap-3 px-3 py-2.5 text-left cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-emerald-500"
                     >
                       <span className="min-w-0 flex-1">
                         <span className="flex min-w-0 items-center gap-1.5">
-                          <span className="truncate text-xs font-semibold text-white">
+                          <span className="truncate text-xs font-bold text-white">
                             {product.name}
                           </span>
                           {hasMods && (
-                            <span className="shrink-0 rounded bg-slate-800 px-1 py-0.5 text-[9px] text-emerald-400">
+                            <span className="shrink-0 rounded border border-emerald-700/60 bg-emerald-950/60 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-300">
                               Extras
                             </span>
                           )}
                           {product.isCombo && (
-                            <span className="shrink-0 rounded bg-purple-950 px-1 py-0.5 text-[9px] font-bold text-purple-300">
+                            <span className="shrink-0 rounded border border-purple-700/60 bg-purple-950 px-1.5 py-0.5 text-[9px] font-bold text-purple-300">
                               COMBO
                             </span>
                           )}
                         </span>
-                        <span className="block truncate text-[10px] leading-3 text-slate-500">
+                        <span className="mt-0.5 block truncate text-[10px] leading-3 text-slate-400">
                           {isBeingConfigured
                             ? "Elegí los extras y tocá de nuevo para agregar"
                             : product.shortName && product.shortName !== product.name
@@ -527,11 +536,11 @@ export const CatalogColumn: React.FC<CatalogColumnProps> = ({
                               : product.category}
                         </span>
                       </span>
-                      <span className="shrink-0 font-mono text-xs font-bold text-emerald-400">
+                      <span className="shrink-0 rounded-md border border-emerald-700/50 bg-emerald-950/50 px-2 py-0.5 font-mono text-xs font-bold text-emerald-300">
                         {formatCurrency(product.basePrice)}
                       </span>
                     </button>
-                    <div className="flex shrink-0 items-center gap-0.5">
+                    <div className="flex shrink-0 items-center gap-1 pr-2">
                       <button
                         type="button"
                         onClick={(event) => {

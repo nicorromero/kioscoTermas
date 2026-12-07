@@ -7,19 +7,20 @@ import { useEffect, type RefObject } from "react";
 export interface PosShortcutsOptions {
   /** Ref al input del buscador para enfocar con F2 */
   searchInputRef?: RefObject<HTMLInputElement | null>;
-  /** Callback para abrir modal de cobro (F9) */
+  /** Callback para abrir vista de cobro (F8) */
   onOpenCheckout?: () => void;
-  /** Callback para cobro rápido en efectivo (F8) */
+  /** Callback para cobro rápido en efectivo (F9) */
   onQuickCash?: () => void;
   /** Callback para cerrar modal/paneles con Esc sin perder el carrito */
   onEscape?: () => void;
-  /** Callback al presionar '+' (ajusta cantidad del último ítem en carrito) */
+  /** Callback al presionar '+' (ajusta cantidad del ítem seleccionado o el último) */
   onIncrementLastItem?: () => void;
+  /** Callback al presionar 'Enter' sobre el ítem seleccionado en carrito */
+  onIncrementSelectedItem?: () => void;
   /** Callback al presionar '-' (ajusta cantidad del último ítem en carrito) */
   onDecrementLastItem?: () => void;
   /** Selecciona una línea del carrito por posición visible (teclas 1–9) */
   onSelectCartLineByIndex?: (index: number) => boolean;
-  onToggleOperator?: () => void;
   onSendToQr1?: () => void;
   onSendToQr2?: () => void;
   onOpenBuzzerPanel?: () => void;
@@ -46,9 +47,9 @@ export function usePosShortcuts({
   onQuickCash,
   onEscape,
   onIncrementLastItem,
+  onIncrementSelectedItem,
   onDecrementLastItem,
   onSelectCartLineByIndex,
-  onToggleOperator,
   onSendToQr1,
   onSendToQr2,
   onOpenBuzzerPanel,
@@ -117,12 +118,6 @@ export function usePosShortcuts({
         return;
       }
 
-      if (event.key === "F4") {
-        event.preventDefault();
-        onToggleOperator?.();
-        return;
-      }
-
       if (event.key === "F6") {
         event.preventDefault();
         onSendToQr1?.();
@@ -141,17 +136,33 @@ export function usePosShortcuts({
         return;
       }
 
-      // ── F8: Cobro rápido en efectivo ──
+      // ── F8: Abrir vista de cobro unificada ──
       if (event.key === "F8") {
+        event.preventDefault();
+        onOpenCheckout?.();
+        return;
+      }
+
+      // ── F9: Cobro rápido en efectivo (vista unificada con Efectivo preseleccionado) ──
+      if (event.key === "F9") {
         event.preventDefault();
         onQuickCash?.();
         return;
       }
 
-      // ── F9: Abrir cobro ──
-      if (event.key === "F9") {
-        event.preventDefault();
-        onOpenCheckout?.();
+      // ── Enter: Incrementa el ítem seleccionado del carrito (respetando controles nativos) ──
+      if (event.key === "Enter") {
+        const isNativeActionControl = Boolean(
+          target &&
+            (target.tagName === "BUTTON" ||
+              target.tagName === "A" ||
+              target.tagName === "SUMMARY" ||
+              target.closest("button, a, summary")),
+        );
+        if (!isNativeActionControl) {
+          event.preventDefault();
+          onIncrementSelectedItem?.();
+        }
         return;
       }
 
@@ -187,9 +198,9 @@ export function usePosShortcuts({
     onQuickCash,
     onEscape,
     onIncrementLastItem,
+    onIncrementSelectedItem,
     onDecrementLastItem,
     onSelectCartLineByIndex,
-    onToggleOperator,
     onSendToQr1,
     onSendToQr2,
     onOpenBuzzerPanel,

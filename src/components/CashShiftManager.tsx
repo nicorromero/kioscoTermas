@@ -39,6 +39,7 @@ const CashCloseTicket = lazy(() =>
 interface CashShiftManagerProps {
   onDialogChange: (isOpen: boolean) => void;
   onOpenSaleTicket?: (saleId: string) => void;
+  openShiftRequestKey?: number;
 }
 
 interface ReconciliationRow extends PosnetReconciliationItem {
@@ -155,9 +156,9 @@ function DialogFrame({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="flex max-h-[94vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl"
+        className="flex max-h-[94vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-600 bg-slate-900 shadow-2xl"
       >
-        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-800 bg-slate-950/70 px-4 py-3">
+        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-700 bg-slate-950 px-4 py-3">
           <div className="min-w-0">
             <h2 className="text-sm font-bold text-white">{title}</h2>
             {description && <p className="mt-0.5 text-[11px] text-slate-400">{description}</p>}
@@ -195,10 +196,18 @@ function Field({
 
 const inputClass =
   "w-full rounded-lg border border-slate-600 bg-slate-950 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/50";
+const noSpinnerInputClass =
+  `${inputClass} [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`;
+const OPENING_CASH_STEP = 5000;
 
-export function CashShiftManager({ onDialogChange, onOpenSaleTicket }: CashShiftManagerProps) {
+export function CashShiftManager({
+  onDialogChange,
+  onOpenSaleTicket,
+  openShiftRequestKey = 0,
+}: CashShiftManagerProps) {
   const activeShift = usePosStore((state) => state.activeShift);
   const shifts = usePosStore((state) => state.shifts);
+  const recentCashierNames = usePosStore((state) => state.recentCashierNames);
   const completedSales = usePosStore((state) => state.completedSales);
   const queue = usePosStore((state) => state.queue);
   const invoices = usePosStore((state) => state.invoices);
@@ -260,6 +269,19 @@ export function CashShiftManager({ onDialogChange, onOpenSaleTicket }: CashShift
     () => onDialogChange(dialog !== null || ticketDialogShiftId !== null),
     [dialog, onDialogChange, ticketDialogShiftId],
   );
+
+  useEffect(() => {
+    if (openShiftRequestKey > 0 && !activeShift) {
+      setError("");
+      setDialog("open");
+    }
+  }, [openShiftRequestKey, activeShift]);
+
+  useEffect(() => {
+    if (activeShift?.id) {
+      setLastClosedTicketId(null);
+    }
+  }, [activeShift?.id]);
 
   const closeSummary = useMemo(
     () => (activeShift ? summarizeShift(activeShift, sales) : null),
@@ -349,6 +371,8 @@ export function CashShiftManager({ onDialogChange, onOpenSaleTicket }: CashShift
       await openShift({ cashierName, openingCash: Number(openingCash) });
       setCashierName("");
       setOpeningCash("");
+      setLastClosedTicketId(null);
+      setTicketDialogShiftId(null);
       setDialog(null);
     } catch (actionError) {
       setError(errorMessage(actionError));
@@ -393,7 +417,7 @@ export function CashShiftManager({ onDialogChange, onOpenSaleTicket }: CashShift
         approvalStatus: "NOT_REQUIRED",
       });
       setDialog(null);
-      setLastClosedTicketId(closedShiftId);
+      setLastClosedTicketId(null);
       setTicketDialogShiftId(closedShiftId);
       setNotes("");
       setDeclaredCash("");
@@ -615,7 +639,7 @@ export function CashShiftManager({ onDialogChange, onOpenSaleTicket }: CashShift
         )}
 
         <div className="flex shrink-0 items-center gap-1.5">
-          {lastClosedTicketId && (
+          {!activeShift && lastClosedTicketId && (
             <button
               type="button"
               onClick={() => openTicket(lastClosedTicketId)}
@@ -759,12 +783,77 @@ export function CashShiftManager({ onDialogChange, onOpenSaleTicket }: CashShift
         <DialogFrame title="Abrir turno" description="Registrá el cajero y el fondo inicial de efectivo." onClose={closeDialog}>
           <form onSubmit={submitOpen} className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Cajero responsable">
-                <input required autoFocus value={cashierName} onChange={(event) => setCashierName(event.target.value)} className={inputClass} placeholder="Nombre y apellido" />
-              </Field>
-              <Field label="Fondo inicial">
-                <input required type="number" min="0" step="0.01" value={openingCash} onChange={(event) => setOpeningCash(event.target.value)} className={inputClass} placeholder="0" />
-              </Field>
+              <div className="space-y-2">
+                <Field label="Cajero responsable">
+                  <input required autoFocus value={cashierName} onChange={(event) => setCashierName(event.target.value)} className={inputClass} placeholder="Nombre y apellido" />
+                </Field>
+                {recentCashierNames.length > 0 && (
+                  <div className="space-y-1">
+                    <span className="block text-[10px] font-medium text-slate-400">
+                      Recientes (1 clic para seleccionar):
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {recentCashierNames.map((name) => {
+                        const selected = cashierName.trim().toLowerCase() === name.toLowerCase();
+                        return (
+                          <button
+                            key={name}
+                            type="button"
+                            onClick={() => setCashierName(name)}
+                            className={`rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
+                              selected
+                                ? "border-blue-500 bg-blue-600/25 text-blue-200"
+                                : "border-slate-700 bg-slate-800/80 text-slate-200 hover:border-blue-500/70 hover:text-white"
+                            }`}
+                          >
+                            {name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+              <div className="space-y-2">
+                <Field label="Fondo inicial">
+                  <div className="flex items-center gap-2">
+                    <input
+                      required
+                      type="number"
+                      min="0"
+                      step="any"
+                      inputMode="decimal"
+                      value={openingCash}
+                      onChange={(event) => setOpeningCash(event.target.value)}
+                      className={noSpinnerInputClass}
+                      placeholder="0"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOpeningCash((current) =>
+                          String(Math.max(0, (Number(current) || 0) + OPENING_CASH_STEP)),
+                        )
+                      }
+                      className="shrink-0 rounded-lg border border-emerald-600/70 bg-emerald-950/60 px-3 py-2 text-xs font-bold text-emerald-300 transition-colors hover:bg-emerald-900/70 hover:text-emerald-200"
+                    >
+                      +$5.000
+                    </button>
+                  </div>
+                </Field>
+                {Number(openingCash) > 0 && (
+                  <div className="flex items-center justify-between text-[11px] text-slate-400">
+                    <span>Fondo cargado: <strong className="font-mono text-slate-200">{formatCurrency(Number(openingCash) || 0)}</strong></span>
+                    <button
+                      type="button"
+                      onClick={() => setOpeningCash("0")}
+                      className="text-[11px] text-slate-400 underline underline-offset-2 hover:text-slate-200"
+                    >
+                      Reiniciar a $0
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
             <ErrorMessage message={error} />
             <DialogActions onCancel={closeDialog} saving={isSaving} submitLabel="Abrir turno" />
@@ -874,11 +963,57 @@ export function CashShiftManager({ onDialogChange, onOpenSaleTicket }: CashShift
               <Field label="Efectivo contado">
                 <input required type="number" min="0" step="0.01" value={declaredCash} onChange={(event) => setDeclaredCash(event.target.value)} className={inputClass} placeholder="0" />
               </Field>
-              <Field label="Cajero entrante">
-                <input required value={nextCashierName} onChange={(event) => setNextCashierName(event.target.value)} className={inputClass} placeholder="Nombre y apellido" />
-              </Field>
+              <div className="space-y-2">
+                <Field label="Cajero entrante">
+                  <input required value={nextCashierName} onChange={(event) => setNextCashierName(event.target.value)} className={inputClass} placeholder="Nombre y apellido" />
+                </Field>
+                {recentCashierNames.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {recentCashierNames.map((name) => (
+                      <button
+                        key={name}
+                        type="button"
+                        onClick={() => setNextCashierName(name)}
+                        className={`rounded-lg border px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                          nextCashierName.trim().toLowerCase() === name.toLowerCase()
+                            ? "border-blue-500 bg-blue-600/25 text-blue-200"
+                            : "border-slate-700 bg-slate-800/80 text-slate-300 hover:border-blue-500/70 hover:text-white"
+                        }`}
+                      >
+                        {name}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
               <Field label="Fondo inicial sugerido para el entrante">
-                <input required type="number" min="0" step="0.01" value={nextOpeningCash} onChange={(event) => { setNextOpeningCash(event.target.value); setNextOpeningEdited(true); }} className={inputClass} />
+                <div className="flex items-center gap-2">
+                  <input
+                    required
+                    type="number"
+                    min="0"
+                    step="any"
+                    inputMode="decimal"
+                    value={nextOpeningCash}
+                    onChange={(event) => {
+                      setNextOpeningCash(event.target.value);
+                      setNextOpeningEdited(true);
+                    }}
+                    className={noSpinnerInputClass}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNextOpeningCash((current) =>
+                        String(Math.max(0, (Number(current) || 0) + OPENING_CASH_STEP)),
+                      );
+                      setNextOpeningEdited(true);
+                    }}
+                    className="shrink-0 rounded-lg border border-emerald-600/70 bg-emerald-950/60 px-3 py-2 text-xs font-bold text-emerald-300 transition-colors hover:bg-emerald-900/70 hover:text-emerald-200"
+                  >
+                    +$5.000
+                  </button>
+                </div>
               </Field>
             </div>
             <DifferenceLine label="Diferencia de efectivo" difference={cashDifference} />
@@ -926,10 +1061,10 @@ export function CashShiftManager({ onDialogChange, onOpenSaleTicket }: CashShift
               </Field>
             </div>
 
-            <div className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+            <div className="space-y-2.5 rounded-xl border border-slate-600 bg-slate-900 p-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="text-xs font-semibold text-white">Conteo de efectivo declarado</label>
-                <label className="flex items-center gap-2 text-[11px] text-slate-300">
+                <label className="text-xs font-bold text-white">Conteo de efectivo declarado</label>
+                <label className="flex items-center gap-2 text-[11px] font-medium text-slate-200">
                   <input type="checkbox" checked={useDenominations} onChange={(event) => setUseDenominations(event.target.checked)} />
                   Asistir con denominaciones
                 </label>
@@ -937,30 +1072,30 @@ export function CashShiftManager({ onDialogChange, onOpenSaleTicket }: CashShift
               {useDenominations ? (
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                   {CASH_DENOMINATIONS.map((denomination) => (
-                    <label key={denomination} className="flex items-center gap-2 rounded-lg border border-slate-800 px-2 py-1.5 text-[10px] text-slate-300">
+                    <label key={denomination} className="flex items-center gap-2 rounded-lg border border-slate-600 bg-slate-950 px-2.5 py-1.5 text-[10px] font-semibold text-slate-200">
                       <span className="min-w-12">{formatCurrency(denomination)}</span>
-                      <input type="number" min="0" step="1" value={denominationCount[denomination] ?? ""} onChange={(event) => setDenominationCount((counts) => ({ ...counts, [denomination]: event.target.value }))} className="w-full min-w-0 bg-transparent text-right text-xs text-white outline-none" aria-label={`Cantidad de billetes de ${denomination}`} />
+                      <input type="number" min="0" step="1" value={denominationCount[denomination] ?? ""} onChange={(event) => setDenominationCount((counts) => ({ ...counts, [denomination]: event.target.value }))} className="w-full min-w-0 bg-transparent text-right text-xs font-mono font-bold text-white outline-none" aria-label={`Cantidad de billetes de ${denomination}`} />
                     </label>
                   ))}
                 </div>
               ) : (
                 <input required type="number" min="0" step="0.01" value={declaredCash} onChange={(event) => setDeclaredCash(event.target.value)} className={inputClass} placeholder="Efectivo contado" />
               )}
-              <div className="flex flex-wrap justify-between gap-2 text-xs">
-                <span className="text-slate-400">Declarado: <strong className="text-white">{formatCurrency(declaredAmount)}</strong></span>
-                <span className={cashDifference === 0 ? "text-emerald-300" : cashDifference < 0 ? "text-rose-300" : "text-amber-300"}>
-                  {cashDifference === 0 ? "Exacto" : cashDifference < 0 ? "Faltante" : "Sobrante"}: <strong>{cashDifference > 0 ? "+" : ""}{formatCurrency(cashDifference)}</strong>
+              <div className="flex flex-wrap justify-between gap-2 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs">
+                <span className="text-slate-300">Declarado: <strong className="font-mono text-white">{formatCurrency(declaredAmount)}</strong></span>
+                <span className={cashDifference === 0 ? "font-bold text-emerald-300" : cashDifference < 0 ? "font-bold text-rose-300" : "font-bold text-amber-300"}>
+                  {cashDifference === 0 ? "Exacto" : cashDifference < 0 ? "Faltante" : "Sobrante"}: <strong className="font-mono">{cashDifference > 0 ? "+" : ""}{formatCurrency(cashDifference)}</strong>
                 </span>
               </div>
             </div>
 
-            <section className="space-y-2 rounded-xl border border-slate-800 bg-slate-950/60 p-3">
+            <section className="space-y-2.5 rounded-xl border border-slate-600 bg-slate-900 p-3.5">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <h3 className="text-xs font-bold text-white">Conciliación de Posnet / QR</h3>
-                  <p className="text-[10px] text-slate-400">Declarado contra ventas registradas por medio.</p>
+                  <p className="text-[10px] text-slate-300">Declarado contra ventas registradas por medio.</p>
                 </div>
-                <button type="button" onClick={addPosnetRow} className="flex items-center gap-1 rounded-lg border border-slate-700 px-2 py-1 text-[10px] text-slate-200 hover:border-emerald-600">
+                <button type="button" onClick={addPosnetRow} className="flex items-center gap-1 rounded-lg border border-slate-600 bg-slate-800 px-2.5 py-1.5 text-[10px] font-semibold text-slate-100 hover:border-emerald-500">
                   <Plus className="h-3 w-3" /> Agregar ítem
                 </button>
               </div>
@@ -1033,9 +1168,9 @@ export function CashShiftManager({ onDialogChange, onOpenSaleTicket }: CashShift
 
 function CashExpectedCard({ expectedCash }: { expectedCash: number }) {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-xl border border-blue-800/70 bg-blue-950/30 px-3 py-2.5">
-      <span className="text-xs font-semibold text-blue-100">Efectivo teórico</span>
-      <strong className="font-mono text-lg text-blue-300">{formatCurrency(expectedCash)}</strong>
+    <div className="flex items-center justify-between gap-3 rounded-xl border-2 border-blue-500/60 bg-blue-950/50 px-3.5 py-2.5">
+      <span className="text-xs font-bold text-blue-100">Efectivo teórico</span>
+      <strong className="font-mono text-lg font-black text-blue-200">{formatCurrency(expectedCash)}</strong>
     </div>
   );
 }
@@ -1091,17 +1226,17 @@ function CashSummaryPanel({
 
 function SummaryTile({ label, value }: { label: string; value: string }) {
   return (
-    <div className="min-w-0 rounded-lg border border-slate-800 bg-slate-950/70 px-2.5 py-2">
-      <p className="truncate text-[10px] text-slate-400">{label}</p>
-      <p className="truncate text-xs font-bold text-white">{value}</p>
+    <div className="min-w-0 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2">
+      <p className="truncate text-[10px] font-medium text-slate-300">{label}</p>
+      <p className="truncate text-xs font-bold font-mono text-white">{value}</p>
     </div>
   );
 }
 
 function PaymentTile({ icon, label, value }: { icon: ReactNode; label: string; value: number }) {
   return (
-    <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/70 px-2.5 py-2 text-xs">
-      <span className="flex items-center gap-1.5 text-slate-300">{icon}{label}</span>
+    <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-xs">
+      <span className="flex items-center gap-1.5 font-medium text-slate-200">{icon}{label}</span>
       <strong className="font-mono text-white">{formatCurrency(value)}</strong>
     </div>
   );
@@ -1112,15 +1247,15 @@ function DifferenceLine({ label, difference }: { label: string; difference: numb
     difference === 0 ? "Exacto" : difference < 0 ? "Faltante" : "Sobrante";
   const differenceClass =
     difference === 0
-      ? "border-emerald-700/70 bg-emerald-950/30 text-emerald-200"
+      ? "border-emerald-500/70 bg-emerald-950/50 text-emerald-200"
       : difference < 0
-        ? "border-rose-700/70 bg-rose-950/30 text-rose-200"
-        : "border-amber-700/70 bg-amber-950/30 text-amber-200";
+        ? "border-rose-500/70 bg-rose-950/50 text-rose-200"
+        : "border-amber-500/70 bg-amber-950/50 text-amber-200";
 
   return (
-    <div className={`flex justify-between rounded-lg border px-3 py-2 text-xs ${differenceClass}`}>
+    <div className={`flex justify-between rounded-lg border px-3 py-2 text-xs font-semibold ${differenceClass}`}>
       <span>{label} · {statusLabel} · tolerancia {formatCurrency(CASH_TOLERANCE)}</span>
-      <strong>{difference > 0 ? "+" : ""}{formatCurrency(difference)}</strong>
+      <strong className="font-mono">{difference > 0 ? "+" : ""}{formatCurrency(difference)}</strong>
     </div>
   );
 }

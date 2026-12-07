@@ -34,7 +34,6 @@ export const Header: React.FC<HeaderProps> = ({
   const cartItemCount = usePosStore((s) =>
     s.cart.reduce((sum, item) => sum + item.qty, 0)
   );
-  const activeOperator = usePosStore((s) => s.activeOperator);
   const activeBuzzers = usePosStore((s) => s.activeBuzzers);
   const printJobs = usePosStore((s) => s.printJobs);
   const failedJobs = printJobs.filter((job) => job.status === "FAILED").length;
@@ -113,7 +112,6 @@ export const Header: React.FC<HeaderProps> = ({
           className="hidden lg:flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/90 px-2 py-1.5 text-[10px] text-slate-200"
           title="Abrir llamadores y cola de impresión (F10)"
         >
-          <span className="text-sky-300 font-semibold">{activeOperator} (F4)</span>
           <BellRing className="h-3.5 w-3.5 text-amber-300" />
           <span>{activeBuzzers.length} activos</span>
           <Printer className="h-3.5 w-3.5" />
@@ -130,10 +128,10 @@ export const Header: React.FC<HeaderProps> = ({
             +/- <span className="text-slate-400 font-sans">Cant</span>
           </span>
           <span className="bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700 font-mono text-blue-300">
-            F8 <span className="text-slate-400 font-sans">Efectivo</span>
+            F8 <span className="text-slate-400 font-sans">Cobrar</span>
           </span>
-          <span className="bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700 font-mono text-blue-300">
-            F9 <span className="text-slate-400 font-sans">Cobrar</span>
+          <span className="bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700 font-mono text-emerald-300">
+            F9 <span className="text-slate-400 font-sans">Efectivo</span>
           </span>
           <span className="bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700 font-mono text-rose-400">
             Esc <span className="text-slate-400 font-sans">Cerrar</span>

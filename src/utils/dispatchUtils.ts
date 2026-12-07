@@ -134,7 +134,7 @@ function ticketPayload(
     "       KIOSCO TERMAS",
     `TICKET #${ticketNumber}`,
     `FECHA ${new Date(sale.createdAt).toLocaleString("es-AR")}`,
-    `OPERADOR ${sale.operatedBy ?? "Operador 1"}`,
+    `CAJERO ${sale.operatedBy ?? "Caja"}`,
     sale.qrAccountLabel ? `QR ${sale.qrAccountLabel}` : undefined,
     "================================",
     ...sale.items.map((item) => {
@@ -159,7 +159,7 @@ function comandaPayload(
     "================================",
     `COMANDA #${ticketNumber}`,
     buzzerNumber ? `LLAMADOR N° ${buzzerNumber}` : "SIN LLAMADOR",
-    `OPERADOR ${sale.operatedBy ?? "Operador 1"}`,
+    `CAJERO ${sale.operatedBy ?? "Caja"}`,
     "================================",
     ...items.map((item) => {
       const modifiers = formatModifiers(item);

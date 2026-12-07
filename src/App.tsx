@@ -19,7 +19,6 @@ import { CatalogColumn } from "./components/CatalogColumn";
 import { CartColumn } from "./components/CartColumn";
 import { QueueColumn } from "./components/QueueColumn";
 import { PaymentModal } from "./components/PaymentModal";
-import { QuickCashModal } from "./components/QuickCashModal";
 import { CashShiftManager } from "./components/CashShiftManager";
 import { BuzzerPrintDrawer } from "./components/BuzzerPrintDrawer";
 import { SaleTicketModal } from "./components/SaleTicketModal";
@@ -54,7 +53,6 @@ export function App() {
   const queue = usePosStore((s) => s.queue);
   const qrAccounts = usePosStore((s) => s.qrAccounts);
   const paymentHistory = usePosStore((s) => s.paymentHistory);
-  const activeOperator = usePosStore((s) => s.activeOperator);
   const activeBuzzers = usePosStore((s) => s.activeBuzzers);
   const printJobs = usePosStore((s) => s.printJobs);
   const completedSales = usePosStore((s) => s.completedSales);
@@ -76,7 +74,6 @@ export function App() {
   const retrySale = usePosStore((s) => s.retrySale);
   const cancelSale = usePosStore((s) => s.cancelSale);
   const recoverSaleToCart = usePosStore((s) => s.recoverSaleToCart);
-  const setActiveOperator = usePosStore((s) => s.setActiveOperator);
   const releaseBuzzer = usePosStore((s) => s.releaseBuzzer);
   const retryPrintJob = usePosStore((s) => s.retryPrintJob);
 
@@ -85,7 +82,6 @@ export function App() {
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [paymentModalInitialMethod, setPaymentModalInitialMethod] = useState<PaymentMethod | undefined>(undefined);
   const [paymentModalInitialQr, setPaymentModalInitialQr] = useState<string | undefined>(undefined);
-  const [isQuickCashModalOpen, setIsQuickCashModalOpen] = useState(false);
 
   const cartRequiresBuzzer = useMemo(
     () => saleRequiresBuzzer(cart, productsMap),
@@ -97,6 +93,16 @@ export function App() {
   const [drawerTargetProduct, setDrawerTargetProduct] = useState<Product | null>(null);
   const [isQueueExpanded, setIsQueueExpanded] = useState(false);
   const [selectedTicketSaleId, setSelectedTicketSaleId] = useState<string | null>(null);
+  const [shiftRequiredNotice, setShiftRequiredNotice] = useState(false);
+  const [openShiftRequestKey, setOpenShiftRequestKey] = useState(0);
+
+  const hasActiveShift = activeShift?.status === "OPEN";
+
+  useEffect(() => {
+    if (hasActiveShift || cart.length === 0) {
+      setShiftRequiredNotice(false);
+    }
+  }, [hasActiveShift, cart.length]);
 
   const rejectedCount = queue.filter(
     (sale) => sale.status === "PAGO_RECHAZADO",
@@ -178,7 +184,6 @@ export function App() {
 
   const hasModalOverlay =
     isPaymentModalOpen ||
-    isQuickCashModalOpen ||
     isProductDrawerOpen ||
     isBuzzerPanelOpen ||
     isCashShiftDialogOpen ||
@@ -241,43 +246,46 @@ export function App() {
       setIsPaymentModalOpen(false);
       return;
     }
-    if (isQuickCashModalOpen) {
-      setIsQuickCashModalOpen(false);
-      return;
-    }
     if (configuringProduct) {
       setConfiguringProduct(null);
       return;
     }
-  }, [isProductDrawerOpen, isPaymentModalOpen, isQuickCashModalOpen, configuringProduct, isBuzzerPanelOpen]);
+  }, [isProductDrawerOpen, isPaymentModalOpen, configuringProduct, isBuzzerPanelOpen, selectedTicketSaleId]);
 
-  // Atajo F9: Abrir cobro normal (QR, Tarjeta, Efectivo)
+  // Atajo F8: Abrir vista unificada de cobro (QR, Tarjeta, Efectivo)
   const handleOpenCheckout = useCallback(() => {
-    if (cart.length === 0 || !activeShift || hasModalOverlay) return;
+    if (cart.length === 0 || hasModalOverlay) return;
+    if (!hasActiveShift) {
+      setShiftRequiredNotice(true);
+      return;
+    }
     setPaymentModalInitialMethod(undefined);
     setPaymentModalInitialQr(undefined);
     setIsPaymentModalOpen(true);
-  }, [activeShift, cart.length, hasModalOverlay]);
+  }, [hasActiveShift, cart.length, hasModalOverlay]);
 
-  // Atajo F8: Efectivo Rápido (Factura B + vuelto instantáneo)
+  // Atajo F9: Cobro rápido en efectivo (abre vista unificada con Efectivo preseleccionado)
   const handleQuickCash = useCallback(() => {
-    if (cart.length === 0 || !activeShift || hasModalOverlay) return;
-    setIsQuickCashModalOpen(true);
-  }, [activeShift, cart.length, hasModalOverlay]);
-
-  const handleToggleOperator = useCallback(() => {
-    setActiveOperator(
-      activeOperator === "Operador 1" ? "Operador 2" : "Operador 1",
-    );
-  }, [activeOperator, setActiveOperator]);
+    if (cart.length === 0 || hasModalOverlay) return;
+    if (!hasActiveShift) {
+      setShiftRequiredNotice(true);
+      return;
+    }
+    setPaymentModalInitialMethod("EFECTIVO");
+    setPaymentModalInitialQr(undefined);
+    setIsPaymentModalOpen(true);
+  }, [hasActiveShift, cart.length, hasModalOverlay]);
 
   const enabledQrAccounts = qrAccounts.filter((account) => account.enabled);
   const handleSendToQr = useCallback(async (qrAccountId: string) => {
     if (
       cart.length === 0 ||
-      !activeShift ||
       hasModalOverlay
     ) return;
+    if (!hasActiveShift) {
+      setShiftRequiredNotice(true);
+      return;
+    }
     if (!qrAccounts.some((account) => account.id === qrAccountId && account.enabled)) return;
     await submitSaleStore(
       "QR",
@@ -287,7 +295,12 @@ export function App() {
       undefined,
       qrAccountId,
     );
-  }, [activeShift, cart.length, hasModalOverlay, qrAccounts, submitSaleStore]);
+  }, [hasActiveShift, cart.length, hasModalOverlay, qrAccounts, submitSaleStore]);
+
+  const handleRequestOpenShift = useCallback(() => {
+    setActiveView("caja");
+    setOpenShiftRequestKey((key) => key + 1);
+  }, []);
 
   // Registro de atajos de teclado (bloqueados fuera de Caja o con modales/drawers abiertos)
   usePosShortcuts({
@@ -296,9 +309,9 @@ export function App() {
     onQuickCash: handleQuickCash,
     onEscape: handleEscape,
     onIncrementLastItem: handleIncrementLastItem,
+    onIncrementSelectedItem: handleIncrementLastItem,
     onDecrementLastItem: handleDecrementLastItem,
     onSelectCartLineByIndex: handleSelectCartLineByIndex,
-    onToggleOperator: handleToggleOperator,
     onSendToQr1: enabledQrAccounts[0]
       ? () => void handleSendToQr(enabledQrAccounts[0].id)
       : undefined,
@@ -311,7 +324,7 @@ export function App() {
     disabled: activeView !== "caja" || isCashShiftDialogOpen,
   });
 
-  // Finalizar cobro desde el modal general (F9)
+  // Finalizar cobro desde la vista unificada (F8 / F9)
   const handleSubmitSale = async (
     method: PaymentMethod,
     notes?: string,
@@ -328,24 +341,6 @@ export function App() {
       customer,
       cashReceived,
       qrAccountId,
-      buzzerNumber,
-    );
-  };
-
-  // Confirmar cobro rápido en efectivo (F8)
-  const handleConfirmQuickCash = async (
-    cashReceived: number,
-    invoiceType: InvoiceType = "FACTURA_B",
-    customer?: FiscalCustomer,
-    buzzerNumber?: string,
-  ) => {
-    await submitSaleStore(
-      "EFECTIVO",
-      "Cobro Rápido Mostrador",
-      invoiceType,
-      customer,
-      cashReceived,
-      undefined,
       buzzerNumber,
     );
   };
@@ -421,6 +416,7 @@ export function App() {
         <CashShiftManager
           onDialogChange={handleCashShiftDialogChange}
           onOpenSaleTicket={setSelectedTicketSaleId}
+          openShiftRequestKey={openShiftRequestKey}
         />
       )}
 
@@ -450,6 +446,9 @@ export function App() {
             cartDiscount={cartDiscount}
             selectedLineKey={selectedLineKey}
             productsMap={productsMap}
+            hasActiveShift={hasActiveShift}
+            shiftRequiredNotice={shiftRequiredNotice}
+            onRequestOpenShift={handleRequestOpenShift}
             onSelectLine={selectCartLine}
             onUpdateQty={handleUpdateQty}
             onRemoveItem={removeFromCart}
@@ -478,7 +477,7 @@ export function App() {
         </main>
       )}
 
-      {/* ── Modal de Cobro General (F9) ── */}
+      {/* ── Vista Unificada de Cobro (F8 General / F9 Efectivo) ── */}
       <PaymentModal
         isOpen={isPaymentModalOpen}
         onClose={() => setIsPaymentModalOpen(false)}
@@ -492,19 +491,6 @@ export function App() {
         initialMethod={paymentModalInitialMethod}
         initialQrAccountId={paymentModalInitialQr}
         onSubmitSale={handleSubmitSale}
-      />
-
-      {/* ── Modal de Efectivo Rápido (F8) ── */}
-      <QuickCashModal
-        isOpen={isQuickCashModalOpen}
-        onClose={() => setIsQuickCashModalOpen(false)}
-        cartTotal={cartTotal}
-        cartDiscount={cartDiscount}
-        itemCount={cart.reduce((sum, i) => sum + i.qty, 0)}
-        requiresBuzzer={cartRequiresBuzzer}
-        activeBuzzers={activeBuzzers}
-        activeSales={queue}
-        onConfirmQuickCash={handleConfirmQuickCash}
       />
 
       <BuzzerPrintDrawer

@@ -200,8 +200,8 @@ export interface PosState {
   // ── Resiliencia Offline ──
   isOffline: boolean;
 
-  // ── Operadores, QR, llamadores e impresión ──
-  activeOperator: string;
+  // ── QR, llamadores e impresión ──
+  recentCashierNames: string[];
   qrAccounts: QrAccountConfig[];
   saveQrAccounts: (accounts: QrAccountConfig[]) => Promise<void>;
   activeBuzzers: BuzzerState[];
@@ -254,7 +254,6 @@ export interface PosState {
     saleToSettle?: Sale,
   ) => Promise<Sale | undefined>;
 
-  setActiveOperator: (operator: string) => void;
   assignNextBuzzer: (saleId: string, ticketNumber: string) => Promise<BuzzerState | null>;
   assignBuzzer: (number: string, saleId: string, ticketNumber: string) => Promise<BuzzerState | null>;
   releaseBuzzer: (buzzerNumber: string) => Promise<void>;
@@ -318,7 +317,31 @@ export interface PosState {
 
 const DEFAULT_BIZ = "grupo-termal";
 const DEFAULT_BRANCH = "termas-kiosco";
+const MAX_RECENT_CASHIERS = 8;
 const initialProductsMap = new Map(seedProducts.map((p) => [p.id, p]));
+
+function recentCashiersKey(businessId: string, branchId: string): string {
+  return `recentCashiers:${businessId}:${branchId}`;
+}
+
+function mergeRecentCashierNames(
+  existing: string[],
+  incoming: string[],
+  limit = MAX_RECENT_CASHIERS,
+): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const raw of [...incoming, ...existing]) {
+    const clean = raw.trim();
+    if (!clean) continue;
+    const normalized = clean.toLowerCase();
+    if (seen.has(normalized)) continue;
+    seen.add(normalized);
+    result.push(clean);
+    if (result.length >= limit) break;
+  }
+  return result;
+}
 
 // Lectura síncrona inicial de offline desde localStorage para evitar parpadeos en F5
 const initialOfflineSetting = (() => {
@@ -350,7 +373,7 @@ export const usePosStore = create<PosState>()(
     completedSales: [],
     invoices: [],
     isOffline: initialOfflineSetting,
-    activeOperator: "Operador 1",
+    recentCashierNames: [],
     qrAccounts: [],
     activeBuzzers: [],
     printJobs: [],
@@ -390,9 +413,20 @@ export const usePosStore = create<PosState>()(
           await putQrAccounts(qrAccounts);
         }
 
-        // 5. Cargar estado de simulación offline persistido
+        // 5. Cargar estado de simulación offline persistido y nombres recientes de cajeros
         const isOffline = await getSetting("offlineMode", initialOfflineSetting);
         const savedLastProductId = await getSetting<string | null>("lastProductId", null);
+        const savedCashierNames = await getSetting<string[]>(
+          recentCashiersKey(biz, branch),
+          [],
+        );
+        const shiftCashierNames = [...shifts]
+          .sort((left, right) => right.openedAt.localeCompare(left.openedAt))
+          .map((shift) => shift.openedBy);
+        const recentCashierNames = mergeRecentCashierNames(
+          shiftCashierNames,
+          savedCashierNames,
+        );
 
         set({
           businessId: biz,
@@ -410,6 +444,7 @@ export const usePosStore = create<PosState>()(
           completedSales,
           invoices,
           isOffline,
+          recentCashierNames,
           qrAccounts,
           activeBuzzers,
           printJobs,
@@ -452,7 +487,18 @@ export const usePosStore = create<PosState>()(
         getPaymentHistory(businessId, branchId),
         getCompletedSales(businessId, branchId),
       ]);
-      set({ shifts, activeShift: shift, paymentHistory, completedSales });
+      const recentCashierNames = mergeRecentCashierNames(
+        get().recentCashierNames,
+        [openedBy],
+      );
+      await setSetting(recentCashiersKey(businessId, branchId), recentCashierNames);
+      set({
+        shifts,
+        activeShift: shift,
+        paymentHistory,
+        completedSales,
+        recentCashierNames,
+      });
       return shift;
     },
 
@@ -504,11 +550,17 @@ export const usePosStore = create<PosState>()(
         getPaymentHistory(businessId, branchId),
         getCompletedSales(businessId, branchId),
       ]);
+      const recentCashierNames = mergeRecentCashierNames(
+        get().recentCashierNames,
+        [nextCashierName.trim(), closedBy.trim()],
+      );
+      await setSetting(recentCashiersKey(businessId, branchId), recentCashierNames);
       set({
         shifts,
         activeShift: result.openedShift,
         paymentHistory,
         completedSales,
+        recentCashierNames,
       });
       return result.openedShift;
     },
@@ -849,13 +901,12 @@ export const usePosStore = create<PosState>()(
         businessId,
         branchId,
         activeShift,
-        activeOperator,
         qrAccounts,
         activeBuzzers,
         queue,
       } = get();
       if (cart.length === 0) throw new Error("El carrito está vacío");
-      if (!activeShift) {
+      if (!activeShift || activeShift.status !== "OPEN") {
         throw new Error("Abrí un turno antes de cobrar");
       }
 
@@ -937,7 +988,7 @@ export const usePosStore = create<PosState>()(
         customer: resolvedCustomer,
         qrAccountId: qrAccount?.id,
         qrAccountLabel: qrAccount?.label,
-        operatedBy: activeOperator,
+        operatedBy: activeShift.openedBy,
         buzzerNumber: resolvedBuzzer,
       };
 
@@ -1550,10 +1601,6 @@ export const usePosStore = create<PosState>()(
 
       await putInvoice(invoice);
       return invoice;
-    },
-
-    setActiveOperator: (operator) => {
-      set({ activeOperator: operator.trim() || "Operador 1" });
     },
 
     assignNextBuzzer: async (saleId, ticketNumber) => {

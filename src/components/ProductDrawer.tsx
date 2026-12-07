@@ -439,16 +439,16 @@ export const ProductDrawer: React.FC<ProductDrawerProps> = ({
 
   return (
     <div
-      className="absolute inset-0 z-30 flex bg-slate-950/70 backdrop-blur-xs transition-opacity animate-fade-in"
+      className="absolute inset-0 z-30 flex bg-slate-950/80 backdrop-blur-xs transition-opacity animate-fade-in"
       onKeyDown={handleDrawerKeyDown}
     >
       {/* Panel Slide-over */}
       <div
-        className="w-full max-w-lg bg-slate-900 border-r border-slate-800 h-full flex flex-col shadow-2xl overflow-hidden font-sans animate-slide-in-left"
+        className="w-full max-w-lg bg-slate-900 border-r border-slate-700 h-full flex flex-col shadow-2xl overflow-hidden font-sans animate-slide-in-left"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Cabecera del Drawer */}
-        <div className="p-4 bg-slate-950 border-b border-slate-800 flex items-center justify-between shrink-0">
+        <div className="p-4 bg-slate-950 border-b border-slate-700 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2">
             <div
               className="w-3 h-3 rounded-full"
@@ -487,9 +487,9 @@ export const ProductDrawer: React.FC<ProductDrawerProps> = ({
           className="flex-1 overflow-y-auto p-4 space-y-4 text-xs"
         >
           {/* Nombre y Nombre Corto */}
-          <div className="space-y-3">
+          <div className="space-y-3 rounded-xl border border-slate-700 bg-slate-950/60 p-3.5">
             <div>
-              <label className="block text-slate-300 font-medium mb-1">
+              <label className="block text-slate-200 font-semibold mb-1">
                 Nombre de Mostrador <span className="text-emerald-400">*</span>
               </label>
               <input
@@ -500,21 +500,21 @@ export const ProductDrawer: React.FC<ProductDrawerProps> = ({
                 placeholder="Ej. Sándwich de Milanesa Completa"
                 autoFocus
                 required
-                className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-lg text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 font-sans"
+                className="w-full px-3 py-2 bg-slate-950 border border-slate-600 rounded-lg text-sm text-white placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/40 font-sans"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="text-slate-300 font-medium">Nombre Corto</label>
+                  <label className="text-slate-200 font-semibold">Nombre Corto</label>
                   <button
                     type="button"
                     onClick={() => {
                       setShortName(generateShortName(name));
                       setIsShortNameManuallyEdited(false);
                     }}
-                    className="text-[10px] text-emerald-400 hover:underline flex items-center gap-1"
+                    className="text-[10px] font-semibold text-emerald-400 hover:underline flex items-center gap-1"
                   >
                     <Sparkles className="w-2.5 h-2.5" /> Auto
                   </button>
@@ -527,18 +527,18 @@ export const ProductDrawer: React.FC<ProductDrawerProps> = ({
                     setIsShortNameManuallyEdited(true);
                   }}
                   placeholder="Ej. Sand Mila Compl"
-                  className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                  className="w-full px-3 py-1.5 bg-slate-950 border border-slate-600 rounded-lg text-xs text-white placeholder-slate-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/30"
                 />
               </div>
 
               <div>
-                <label className="block text-slate-300 font-medium mb-1">
+                <label className="block text-slate-200 font-semibold mb-1">
                   Categoría
                 </label>
                 <select
                   value={category}
                   onChange={(e) => setCategory(e.target.value as ProductCategory)}
-                  className="w-full px-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-xs text-white focus:outline-none focus:border-emerald-500 font-sans"
+                  className="w-full px-3 py-1.5 bg-slate-950 border border-slate-600 rounded-lg text-xs text-white focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/30 font-sans"
                 >
                   {CATEGORIES.map((cat) => (
                     <option key={cat} value={cat}>
@@ -551,13 +551,13 @@ export const ProductDrawer: React.FC<ProductDrawerProps> = ({
           </div>
 
           {/* Precio Base y Código de Barras */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-700 bg-slate-950/60 p-3.5">
             <div>
-              <label className="block text-slate-300 font-medium mb-1">
+              <label className="block text-slate-200 font-semibold mb-1">
                 Precio Base ($) <span className="text-emerald-400">*</span>
               </label>
               <div className="relative">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 font-mono">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-emerald-400 font-mono font-bold">
                   $
                 </span>
                 <input
@@ -568,22 +568,22 @@ export const ProductDrawer: React.FC<ProductDrawerProps> = ({
                   onChange={(e) => setBasePrice(Math.max(0, Number(e.target.value)))}
                   placeholder="0"
                   required
-                  className="w-full pl-7 pr-3 py-1.5 bg-slate-950 border border-slate-700 rounded-lg text-sm text-emerald-400 font-mono font-bold focus:outline-none focus:border-emerald-500"
+                  className="w-full pl-7 pr-3 py-1.5 bg-slate-950 border border-slate-600 rounded-lg text-sm text-emerald-400 font-mono font-bold focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/30"
                 />
               </div>
             </div>
 
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="text-slate-300 font-medium flex items-center gap-1">
-                  <Barcode className="w-3.5 h-3.5 text-slate-400" />
+                <label className="text-slate-200 font-semibold flex items-center gap-1">
+                  <Barcode className="w-3.5 h-3.5 text-slate-300" />
                   Código de Barras
                 </label>
                 {barcode && (
                   <button
                     type="button"
                     onClick={() => void handleBarcodeChange("")}
-                    className="text-[10px] text-slate-400 hover:text-white"
+                    className="text-[10px] text-slate-300 hover:text-white underline"
                   >
                     Limpiar
                   </button>
@@ -602,16 +602,16 @@ export const ProductDrawer: React.FC<ProductDrawerProps> = ({
                     }
                   }}
                   placeholder="Escanee o tipee..."
-                  className={`min-w-0 flex-1 px-3 py-1.5 bg-slate-950 border rounded-lg text-xs font-mono text-white placeholder-slate-500 focus:outline-none ${
+                  className={`min-w-0 flex-1 px-3 py-1.5 bg-slate-950 border rounded-lg text-xs font-mono text-white placeholder-slate-400 focus:outline-none ${
                     barcodeError
                       ? "border-rose-500 focus:border-rose-500"
-                      : "border-slate-700 focus:border-emerald-500"
+                      : "border-slate-600 focus:border-emerald-500"
                   }`}
                 />
                 <button
                   type="button"
                   onClick={() => barcodeInputRef.current?.focus()}
-                  className="px-2 rounded-lg border border-slate-700 bg-slate-900 text-slate-300 hover:border-emerald-500 hover:text-white"
+                  className="px-2 rounded-lg border border-slate-600 bg-slate-800 text-slate-200 hover:border-emerald-500 hover:text-white"
                   title="Enfocar para leer con escáner USB"
                 >
                   <Barcode className="w-4 h-4" />
@@ -641,7 +641,7 @@ export const ProductDrawer: React.FC<ProductDrawerProps> = ({
           </div>
 
           {/* Color Tag y Favorito */}
-          <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-lg flex items-center justify-between">
+          <div className="pos-drawer-light-white p-3 bg-slate-950/70 border border-slate-800 rounded-lg flex items-center justify-between">
             <div className="flex items-center gap-2">
               <span className="text-slate-400 text-[11px] font-medium flex items-center gap-1">
                 <Tag className="w-3 h-3" /> Color:
@@ -654,7 +654,7 @@ export const ProductDrawer: React.FC<ProductDrawerProps> = ({
                     onClick={() => setColorTag(tag.value)}
                     className={`w-5 h-5 rounded-full border transition-all ${
                       colorTag === tag.value
-                        ? "ring-2 ring-white scale-110 border-transparent"
+                        ? "pos-color-ring-active ring-2 ring-white scale-110 border-transparent"
                         : "border-slate-700 opacity-60 hover:opacity-100"
                     }`}
                     style={{ backgroundColor: tag.value }}
@@ -676,7 +676,7 @@ export const ProductDrawer: React.FC<ProductDrawerProps> = ({
           </div>
 
           {/* ── Presets de Modificadores (1 Clic) ── */}
-          <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-lg space-y-3">
+          <div className="pos-drawer-light-white p-3 bg-slate-950/70 border border-slate-800 rounded-lg space-y-3">
             <div className="flex items-center justify-between">
               <div>
                 <span className="font-semibold text-slate-200 block text-xs">
@@ -706,7 +706,7 @@ export const ProductDrawer: React.FC<ProductDrawerProps> = ({
                     key={preset.id}
                     type="button"
                     onClick={() => handleApplyPreset(preset.id)}
-                    className="p-1.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 hover:border-emerald-500/50 text-left transition-all"
+                    className="pos-drawer-light-item p-1.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 hover:border-emerald-500/50 text-left transition-all"
                   >
                     <div className="font-semibold text-slate-200 text-[11px] truncate">
                       {preset.label}
@@ -741,7 +741,7 @@ export const ProductDrawer: React.FC<ProductDrawerProps> = ({
                   {modifiers.map((mod) => (
                     <div
                       key={mod.id}
-                      className="flex items-center justify-between px-2.5 py-1 rounded bg-slate-900 border border-slate-800"
+                      className="pos-drawer-light-item flex items-center justify-between px-2.5 py-1 rounded bg-slate-900 border border-slate-800"
                     >
                       <div className="flex items-center gap-2">
                         <span className="text-white text-xs font-medium">
@@ -790,7 +790,7 @@ export const ProductDrawer: React.FC<ProductDrawerProps> = ({
                 <span>Agregar Modificador Personalizado</span>
               </button>
             ) : (
-              <div className="p-2 bg-slate-900 border border-slate-700 rounded-lg space-y-2">
+              <div className="pos-drawer-light-item p-2 bg-slate-900 border border-slate-700 rounded-lg space-y-2">
                 <div className="grid grid-cols-2 gap-2">
                   <input
                     type="text"
@@ -837,7 +837,7 @@ export const ProductDrawer: React.FC<ProductDrawerProps> = ({
           </div>
 
           {/* ── Switch de Combo & Componentes ── */}
-          <div className="p-3 bg-slate-950/70 border border-slate-800 rounded-lg space-y-3">
+          <div className="pos-drawer-light-white p-3 bg-slate-950/70 border border-slate-800 rounded-lg space-y-3">
             <div className="flex items-center justify-between">
               <label className="flex items-center gap-2 cursor-pointer select-none">
                 <input
@@ -873,7 +873,7 @@ export const ProductDrawer: React.FC<ProductDrawerProps> = ({
                         e.target.value = "";
                       }
                     }}
-                    className="flex-1 px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white"
+                    className="pos-drawer-light-item flex-1 px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white"
                   >
                     <option value="">+ Vincular producto al combo...</option>
                     {allProducts
@@ -892,7 +892,7 @@ export const ProductDrawer: React.FC<ProductDrawerProps> = ({
                     {comboIncludes.map((item) => (
                       <div
                         key={item.productId}
-                        className="flex items-center justify-between px-2.5 py-1 rounded bg-slate-900 border border-slate-800"
+                        className="pos-drawer-light-item flex items-center justify-between px-2.5 py-1 rounded bg-slate-900 border border-slate-800"
                       >
                         <span className="text-white text-xs truncate max-w-[200px]">
                           {item.label}
